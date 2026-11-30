@@ -117,12 +117,12 @@ badging=$("$bt/aapt2" dump badging "$apk")
 entries=$(unzip -Z1 "$apk")
 for entry in classes.dex assets/fonts/instrument.ttf assets/vezel-photo.webp assets/vezel-photo-lit.webp \
   assets/vezel-photo-day.webp assets/vezel-photo-day-lit.webp assets/dial-day.webp assets/dial-night.webp \
-  assets/audio/speed-warning.mp3 assets/audio/welcome.wav assets/audio/goodbye.wav; do
+  assets/audio/speed-warning.mp3 assets/audio/welcome.wav assets/audio/goodbye.wav assets/audio/startup-announcement.wav; do
   grep -Fxq "$entry" <<< "$entries" || fail "missing $entry"
 done
 # MediaPlayer uses AssetManager.openFd, which requires an uncompressed audio entry.
 archive=$(unzip -lv "$apk")
-for clip in speed-warning.mp3 welcome.wav goodbye.wav; do
+for clip in speed-warning.mp3 welcome.wav goodbye.wav startup-announcement.wav; do
   awk -v file="assets/audio/$clip" '$NF == file && $2 == "Stored" { found=1 } END { exit !found }' <<< "$archive" \
     || fail "audio clip must be stored without compression: $clip"
 done

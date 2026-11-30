@@ -73,13 +73,15 @@ final class DashboardView extends ViewGroup {
             nightNeedle = gradient(0, -3.5f, 0, 3.5f, 0xffffa15a, 0xffee3628);
     private final Drawable badge;
     private final PowerScreen powerScreen;
+    private final Runnable onPowerScreenHidden;
     private boolean starting, gaugeNight;
     private String photoAsset;
     private Bitmap photo, gauge;
     private float scale = 1, offsetX, offsetY;
 
-    DashboardView(Context context, Actions actions) {
+    DashboardView(Context context, Actions actions, Runnable onPowerScreenHidden) {
         super(context);
+        this.onPowerScreenHidden = onPowerScreenHidden;
         setWillNotDraw(false);
         setClipChildren(false);
         Typeface font;
@@ -169,6 +171,7 @@ final class DashboardView extends ViewGroup {
                 .setDuration(380L).withEndAction(this::hidePowerScreen).start();
     }
 
+    boolean showingPowerScreen() { return starting; }
     boolean showingGoodbye() { return starting && powerScreen.leaving; }
 
     boolean hidePowerScreen() {
@@ -178,6 +181,7 @@ final class DashboardView extends ViewGroup {
         powerScreen.setVisibility(GONE);
         updateTargets();
         refresh();
+        onPowerScreenHidden.run();
         return true;
     }
 
