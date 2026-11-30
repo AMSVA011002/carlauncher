@@ -39,7 +39,8 @@ public final class DashboardActivity extends Activity {
             LIMIT = "speed_limit", ALERT = "speed_alert",
             ACC_ACTION = "ignition_action", ACC_EXTRA = "ignition_extra", ACC_PERMISSION = "ignition_permission",
             POWER_TONES = "power_tones";
-    private static final String DIAL_GAUGE = "dial_gauge", REGISTRATION = "registration_label";
+    private static final String DIAL_GAUGE = "dial_gauge", REGISTRATION = "registration_label",
+            STARTUP_VOICE = "startup_voice", WAKE_AS_STARTUP = "startup_after_screen_wake";
     final Handler main = new Handler(Looper.getMainLooper());
     SharedPreferences prefs;
     AppShortcuts apps;
@@ -60,6 +61,8 @@ public final class DashboardActivity extends Activity {
     private BroadcastReceiver ignitionReceiver;
     private DriveAudio audio;
     private final PowerCue ignition = new PowerCue();
+    private final StartupSequence startup = new StartupSequence();
+    private final Runnable startupAnnouncement = this::announceIfDue;
     private boolean welcomePending, shuttingDown;
     private long lastWelcome = -5_000L, lastGoodbye = -5_000L;
     private boolean weatherCached;
@@ -74,6 +77,7 @@ public final class DashboardActivity extends Activity {
         @Override public void run() {
             if (!working || destroyed) return;
             long now = SystemClock.elapsedRealtime();
+            checkStartup(); // BOOT_COMPLETED may arrive after Home is already drawn.
             media.tick();
             weather.refresh(false);
             WeatherClient.Reading current = weather.current();
@@ -88,16 +92,23 @@ public final class DashboardActivity extends Activity {
             String action = intent.getAction();
             if (Intent.ACTION_SCREEN_OFF.equals(action)) {
                 offAt = SystemClock.elapsedRealtime();
-                dashboard.hidePowerScreen();
+                cancelStartup();
                 setWorking(false);
+                dashboard.hidePowerScreen();
             } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
-                boolean woke = offAt >= 0 && SystemClock.elapsedRealtime() - offAt >= 8_000L && homeLaunch();
+                long now = SystemClock.elapsedRealtime();
+                boolean woke = offAt >= 0 && now - offAt >= 8_000L && homeLaunch() && ignitionReceiver == null;
                 offAt = -1;
+                if (woke && wakeAsStartup()) {
+                    startup.powerOff();
+                    offerStartup(now, now);
+                }
                 if (started) {
                     setWorking(true);
-                    if (woke) { ignition.reset(); welcomeFromPower(); }
+                    if (woke) welcomeFromPower();
                     else showStartup();
                     updateTracking();
+                    checkStartup();
                 }
             } else if (Intent.ACTION_SHUTDOWN.equals(action)) {
                 shuttingDown = true;
@@ -121,7 +132,7 @@ public final class DashboardActivity extends Activity {
         tracking = DriveTracking.get(this);
         trip = tracking.trip;
         locations = getSystemService(LocationManager.class);
-        dashboard = new DashboardView(this, this::dispatch);
+        dashboard = new DashboardView(this, this::dispatch, this::checkStartup);
         dashboard.data.dialGauge = prefs.getBoolean(DIAL_GAUGE, true);
         dashboard.data.registration = prefs.contains(REGISTRATION)
                 ? VehicleRegistration.normalize(prefs.getString(REGISTRATION, "")) : bundledRegistration();
@@ -166,6 +177,7 @@ public final class DashboardActivity extends Activity {
             useLastWeatherLocation();
             updateTracking();
             media.refresh();
+            checkStartup();
         }
         render();
     }
@@ -224,6 +236,7 @@ public final class DashboardActivity extends Activity {
         if (hasFocus) {
             immersive();
             if (resumed && working) TripTrackingService.startFromDashboard(this, tracking);
+            checkStartup();
         }
     }
 
@@ -256,10 +269,45 @@ public final class DashboardActivity extends Activity {
         welcomePending = false;
         if (SystemClock.elapsedRealtime() - lastWelcome <= 3_000L && !dashboard.showingGoodbye()) return;
         showWelcome();
+        if (startup.pending() && startupVoiceEnabled()) return;
         if (!resumed || !hasWindowFocus() || playbackActive()) return;
         if (powerTones()) audio.play(DriveAudio.Cue.WELCOME);
         cancelAutomaticResume();
         if (homeLaunch()) main.postDelayed(resumeAfterWelcome, 2_600L);
+    }
+
+    private void offerStartup(long at, long now) {
+        if (startup.powerOn(at, now)) cancelAutomaticResume();
+    }
+
+    private boolean startupForeground() {
+        return !destroyed && !shuttingDown && working && resumed && hasWindowFocus()
+                && interactive() && dashboard.isLaidOut();
+    }
+
+    private void checkStartup() {
+        if (!startupForeground()) return;
+        long now = SystemClock.elapsedRealtime();
+        long bootAt = StartupBootReceiver.takeRecentBoot(this, prefs, now);
+        if (bootAt >= 0) offerStartup(bootAt, now);
+        if (dashboard.showingPowerScreen() || !startup.dashboardReady(now)) return;
+        audio.setStartupVolume();
+        if (startupVoiceEnabled()) {
+            main.postDelayed(startupAnnouncement, startup.remaining(SystemClock.elapsedRealtime()));
+        } else cancelStartup();
+    }
+
+    private void announceIfDue() {
+        long now = SystemClock.elapsedRealtime(), remaining = startup.remaining(now);
+        if (remaining > 0) { main.postDelayed(startupAnnouncement, remaining); return; }
+        if (!startup.take(now) || !startupVoiceEnabled() || !startupForeground()
+                || dashboard.showingPowerScreen() || playbackActive()) return;
+        audio.play(DriveAudio.Cue.STARTUP, () -> main.postDelayed(resumeAfterWelcome, 200L));
+    }
+
+    private void cancelStartup() {
+        startup.cancel();
+        main.removeCallbacks(startupAnnouncement);
     }
 
     private boolean playbackActive() { return media.playing() || audio.musicActive(); }
@@ -442,6 +490,17 @@ public final class DashboardActivity extends Activity {
         if (!enabled) audio.stopGreeting();
     }
 
+    boolean startupVoiceEnabled() { return prefs.getBoolean(STARTUP_VOICE, true); }
+    void setStartupVoiceEnabled(boolean enabled) {
+        prefs.edit().putBoolean(STARTUP_VOICE, enabled).apply();
+        if (!enabled) audio.stopStartup();
+    }
+
+    boolean wakeAsStartup() { return prefs.getBoolean(WAKE_AS_STARTUP, false); }
+    void setWakeAsStartup(boolean enabled) { prefs.edit().putBoolean(WAKE_AS_STARTUP, enabled).apply(); }
+
+    void previewStartupVoice() { audio.play(DriveAudio.Cue.STARTUP); }
+
     private void showWelcome() {
         lastWelcome = SystemClock.elapsedRealtime();
         dashboard.showPowerScreen(false);
@@ -459,6 +518,9 @@ public final class DashboardActivity extends Activity {
 
     private void beginGoodbye() {
         welcomePending = false;
+        startup.powerOff();
+        main.removeCallbacks(startupAnnouncement);
+        audio.stopStartup();
         cancelAutomaticResume();
         tracking.checkpoint();
         if (!started || !interactive() || isFinishing()) return;
@@ -502,9 +564,14 @@ public final class DashboardActivity extends Activity {
                     Bundle extras = intent.getExtras();
                     PowerCue.Event event = ignition.update(extras == null ? null : LightSignal.read(extras.get(key)));
                     if (event == PowerCue.Event.GOODBYE) beginGoodbye();
-                    else if (event == PowerCue.Event.WELCOME && started && interactive()) {
-                        panels.dismiss();
-                        welcomeFromPower();
+                    else if (event == PowerCue.Event.WELCOME) {
+                        long now = SystemClock.elapsedRealtime();
+                        offerStartup(now, now);
+                        if (started && interactive()) {
+                            panels.dismiss();
+                            welcomeFromPower();
+                            checkStartup();
+                        }
                     }
                 } catch (RuntimeException ignored) { /* Malformed advisory input cannot change system power. */ }
             }

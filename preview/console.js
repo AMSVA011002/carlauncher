@@ -314,7 +314,14 @@ function show(name) {
         <section class="panel-section"><div class="setting-caption">Lights on the car photo</div><div class="segmented" aria-label="Photo lights">${['auto', 'on', 'off'].map(mode => `<button type="button" data-lamp-mode="${mode}" aria-pressed="${config.lampMode === mode}">${mode.charAt(0).toUpperCase() + mode.slice(1)}</button>`).join('')}</div></section>
         <section class="panel-section"><label for="limit">Speed alert <output id="limit-value">${config.limit} km/h</output></label><input type="range" id="limit" min="20" max="140" value="${config.limit}"><label class="check-row" for="alert">Speak when the limit is reached<input type="checkbox" id="alert" ${config.alert ? 'checked' : ''}></label></section>
         <section class="panel-section"><label for="demo-speed">Simulated GPS speed <output id="speed-value">${demoSpeed} km/h</output></label><input type="range" id="demo-speed" min="0" max="${gaugeMax}" value="${demoSpeed}"></section>
-        <div class="actions"><button type="button" class="action" data-action="warning">Preview warning voice</button><button type="button" class="action" data-action="reset">Reset trip</button><a id="apk" class="action primary" href="${apkUrl}" data-apk download hidden>${icon('download')} Android APK</a></div><section class="panel-section"><div class="setting-caption">Power cues</div><label class="check-row" for="power-tones">Welcome and Good Bye tones<input id="power-tones" type="checkbox" ${config.powerTones ? 'checked' : ''}></label><div class="actions"><button type="button" class="action" data-action="startup">Preview Welcome</button><button type="button" class="action" data-action="goodbye">Preview Good Bye</button></div><p class="panel-note">These previews don’t change Android power. Automatic key-off depends on the head unit.</p></section><p id="apk-missing" class="panel-note" hidden>The APK is not available yet. Build it from the Android project to enable the download.</p>`;
+        <div class="actions"><button type="button" class="action" data-action="warning">Preview warning voice</button><button type="button" class="action" data-action="reset">Reset trip</button><a id="apk" class="action primary" href="${apkUrl}" data-apk download hidden>${icon('download')} Android APK</a></div>
+        <section class="panel-section">
+          <div class="setting-caption">Power cues</div>
+          <p class="panel-note">Listen to the startup announcement in English and Sinhala. On Android it plays 25 seconds after the dashboard is ready at startup. This preview does not change device volume.</p>
+          <div class="actions"><button type="button" class="action" data-action="startup-voice">Preview startup announcement</button></div>
+          <label class="check-row" for="power-tones">Welcome and Good Bye tones<input id="power-tones" type="checkbox" ${config.powerTones ? 'checked' : ''}></label>
+          <div class="actions"><button type="button" class="action" data-action="startup">Preview Welcome</button><button type="button" class="action" data-action="goodbye">Preview Good Bye</button></div>
+        </section><p id="apk-missing" class="panel-note" hidden>The APK is not available yet. Build it from the Android project to enable the download.</p>`;
       updateApkLinks();
       checkApk();
       const registration = $('registration-input');
@@ -386,6 +393,7 @@ document.addEventListener('click', e => {
     config.theme = config.lampMode = 'auto';
     save(); renderAppearance(); show('lighting');
   }
+  if (data.action === 'startup-voice') playCue('startup-announcement.wav', .86);
   if (data.action === 'startup') greeting();
   if (data.action === 'goodbye') greeting(true);
   if (data.action === 'warning') playCue('speed-warning.mp3', .82);

@@ -305,11 +305,17 @@ final class ConsolePanels {
 
     private void powerCues() {
         Shell s = shell("IGNITION & POWER", "Welcome & Good Bye", true);
-        note(s.body, "Welcome plays when the launcher opens after Android boots. Good Bye can play before power-off if the screen is still on and the head unit sends a notification in time.");
+        section(s.body, "Startup announcement");
+        note(s.body, "After Android boots or the configured ACC switches on, the ready dashboard sets media volume to 15 (or the highest supported level if lower). The bilingual welcome plays 25 seconds later if the dashboard is still in front and media is idle.");
+        toggle(s.body, "Play English and Sinhala startup announcement", activity.startupVoiceEnabled(), activity::setStartupVoiceEnabled);
+        button(s.body, "Preview startup announcement", true, () -> { dismiss(); activity.previewStartupVoice(); });
+        toggle(s.body, "Treat a screen wake as startup", activity.wakeAsStartup(), activity::setWakeAsStartup);
+        note(s.body, "Enable for head units that sleep instead of rebooting, when no ACC state source is configured. Pressing Home and previewing the audio never reset volume.");
+        section(s.body, "Welcome and Good Bye tones");
         toggle(s.body, "Play Welcome and Good Bye tones", activity.powerTones(), activity::setPowerTones);
-        button(s.body, "Preview Welcome", true, () -> { dismiss(); activity.replayWelcome(); });
+        button(s.body, "Preview Welcome", false, () -> { dismiss(); activity.replayWelcome(); });
         button(s.body, "Preview Good Bye (screen only)", false, () -> { dismiss(); activity.replayGoodbye(); });
-        section(s.body, "Optional key-off signal");
+        section(s.body, "Optional ACC start and key-off signal");
         note(s.body, activity.ignitionStatus());
         note(s.body, "Full shutdown instead of sleep must be set in your head unit's own power settings, if available. The launcher does not power it off.");
         note(s.body, "Use only the documented ACC broadcast and state extra (1/on or 0/off). A vendor app sender also needs its documented signature-level sender permission. Leave all empty if unknown.");
@@ -319,7 +325,7 @@ final class ConsolePanels {
         s.body.addView(action, withMargin(5, dp(44)));
         s.body.addView(extra, withMargin(6, dp(44)));
         s.body.addView(permission, withMargin(6, dp(44)));
-        button(s.body, "Save key-off source", true, () -> {
+        button(s.body, "Save ACC source", true, () -> {
             String a = action.getText().toString().trim(), e = extra.getText().toString().trim(), p = permission.getText().toString().trim();
             if (a.isEmpty() && e.isEmpty() && p.isEmpty()) { activity.setIgnition("", "", ""); powerCues(); return; }
             if (!PowerCue.validAction(a) || a.equals(Intent.ACTION_SHUTDOWN) || a.equals(Intent.ACTION_SCREEN_ON) || a.equals(Intent.ACTION_SCREEN_OFF)) {

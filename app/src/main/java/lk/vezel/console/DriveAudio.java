@@ -7,13 +7,15 @@ import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.os.Build;
+import android.util.Log;
 
 import java.io.IOException;
 
-/** Plays a single short local clip without owning a media session or overriding system volume. */
+/** Plays one bundled cue at a time without owning a media session. */
 final class DriveAudio {
     enum Cue {
         WARNING("speed-warning.mp3", AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE, AudioAttributes.CONTENT_TYPE_SPEECH, .84f),
+        STARTUP("startup-announcement.wav", AudioAttributes.USAGE_MEDIA, AudioAttributes.CONTENT_TYPE_SPEECH, .86f),
         WELCOME("welcome.wav", AudioAttributes.USAGE_MEDIA, AudioAttributes.CONTENT_TYPE_MUSIC, .80f),
         GOODBYE("goodbye.wav", AudioAttributes.USAGE_MEDIA, AudioAttributes.CONTENT_TYPE_MUSIC, .80f);
 
@@ -43,7 +45,21 @@ final class DriveAudio {
         audio = context.getSystemService(AudioManager.class);
     }
 
-    void play(Cue cue) {
+    void setStartupVolume() {
+        if (audio == null) return;
+        try {
+            if (audio.isVolumeFixed()) return;
+            int min = Build.VERSION.SDK_INT >= 28 ? audio.getStreamMinVolume(AudioManager.STREAM_MUSIC) : 0;
+            int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, StartupSequence.volumeIndex(min, max), 0);
+        } catch (RuntimeException unavailable) {
+            Log.w("VezelAudio", "Android media volume could not be set at startup", unavailable);
+        }
+    }
+
+    void play(Cue cue) { play(cue, null); }
+
+    void play(Cue cue, Runnable afterPlayback) {
         stop();
         if (audio == null) return;
         try (AssetFileDescriptor cueFile = context.getAssets().openFd(cue.asset)) {
@@ -53,8 +69,12 @@ final class DriveAudio {
             next.setAudioAttributes(cue.attributes);
             next.setDataSource(cueFile.getFileDescriptor(), cueFile.getStartOffset(), cueFile.getLength());
             next.setVolume(cue.gain, cue.gain);
-            next.setOnCompletionListener(this::finished);
-            next.setOnErrorListener((p, what, extra) -> { finished(p); return true; });
+            next.setOnCompletionListener(p -> {
+                if (p != player) return;
+                stop();
+                if (afterPlayback != null) afterPlayback.run();
+            });
+            next.setOnErrorListener((p, what, extra) -> { if (p == player) stop(); return true; });
             next.setOnPreparedListener(p -> {
                 if (p != player) return;
                 try {
@@ -65,8 +85,7 @@ final class DriveAudio {
         } catch (IOException | RuntimeException unavailable) { stop(); }
     }
 
-    private void finished(MediaPlayer p) { if (player == p) stop(); }
-
+    void stopStartup() { if (playing == Cue.STARTUP) stop(); }
     void stopWarning() { if (playing == Cue.WARNING) stop(); }
     void stopGreeting() { if (playing != Cue.WARNING) stop(); }
 
