@@ -1,31 +1,23 @@
-"""Check both offline vehicle photo pairs without Pillow or a graphics runtime."""
+"""Verify that the four bundled JPEGs are the exact supplied photos, in their assigned slots."""
+from hashlib import sha256
 from pathlib import Path
-import struct
 
 SHARED = Path(__file__).resolve().parents[1] / 'shared'
+FRAMES = {
+    'day-off.jpg': ('D L Off.jpg', '663615c399123b0c1b05e41f9ec540180d9c8989681ca5f400a64ff3d636ed49'),
+    'day-on.jpg': ('D L On.jpg', 'ca80a7eed4cbb16bae7ae859c3794d76674007b4406476ed14219b8b33b94d7d'),
+    'night-off.jpg': ('N L Off.jpg', '04b8f6dc40f193cf2e6114817b3537f231c664ce70715b30d0fccde64ab52244'),
+    'night-on.jpg': ('N L On.jpg', '08b3ec555088be8515d4a174d7bc48203343f71a77fdfa8717b576f1a3756730'),
+}
 
-
-def pixels(content):
-    assert content[:4] == b'RIFF' and content[8:12] == b'WEBP', 'Expected a WebP still'
-    assert struct.unpack_from('<I', content, 4)[0] + 8 == len(content), 'Incomplete WebP'
-    tag = content[12:16]
-    if tag == b'VP8X':
-        assert not content[20] & 2, 'Expected a still, not an animation'
-        return tuple(int.from_bytes(content[i:i + 3], 'little') + 1 for i in (24, 27))
-    if tag == b'VP8L':
-        assert content[20] == 0x2f
-        bits = struct.unpack_from('<I', content, 21)[0]
-        return (bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1
-    assert tag == b'VP8 ' and content[23:26] == b'\x9d\x01\x2a'
-    return tuple(n & 0x3fff for n in struct.unpack_from('<HH', content, 26))
-
-
-for label, stem, height, budget in [('Day', 'vezel-photo-day', 572, 220_000), ('Night', 'vezel-photo', 576, 150_000)]:
-    source = (SHARED / f'{stem}.webp').read_bytes()
-    lit = (SHARED / f'{stem}-lit.webp').read_bytes()
-    assert pixels(source) == pixels(lit) == (1024, height), f'{label} lights must use the same uncropped composition'
-    assert source != lit, f'{label} lights need a distinct frame'
-    assert len(source) + len(lit) < budget, f'Keep the {label.lower()} photo assets lightweight'
+size = 0
+for asset, (original, expected) in FRAMES.items():
+    contents = (SHARED / 'vehicle' / asset).read_bytes()
+    assert sha256(contents).hexdigest() == expected, f'{asset} must match the original {original}'
+    size += len(contents)
+assert size < 2_500_000, 'Keep the four offline photo assets lightweight'
+assert {p.name for p in (SHARED / 'vehicle').iterdir() if p.is_file()} == FRAMES.keys()
+assert not list(SHARED.glob('vezel-photo*.webp')), 'Do not bundle the superseded photo set'
 assert not list(SHARED.rglob('registration.txt')), 'The default build must not include a personal registration'
 assert not list(SHARED.rglob('*.mesh')), 'Photo edition does not need a 3D asset'
-print('Day and night reference photos, lighting states and asset budgets passed.')
+print('All four day/night and lights on/off photos match the original JPEG bytes.')

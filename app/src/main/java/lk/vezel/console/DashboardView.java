@@ -29,11 +29,13 @@ final class DashboardView extends ViewGroup {
     static final int W = 1024, H = 600;
     static final int STARTUP = 1, WEATHER = 2, NIGHT = 3, GPS = 4, LIMIT = 5, LAMPS = 7,
             MEDIA = 8, PREVIOUS = 9, PLAY = 10, NEXT = 11, BT_AUDIO = 12, MUSIC = 13,
-            PHONE = 14, RADIO = 15, SETTINGS = 16, APPS = 17, READ_SPEED = 18, READ_CLOCK = 19, SETUP = 20;
+            PHONE = 14, RADIO = 15, SETTINGS = 16, APPS = 17, READ_SPEED = 18, READ_CLOCK = 19, SETUP = 20, MAPS = 22;
     private static final int READ_VEHICLE = 21;
-    private static final String[] SHORTCUTS = {"BT Audio", "Music", "Phone", "Radio", "Settings", "Apps"};
+    private static final String[] SHORTCUTS = {"BT Audio", "Music", "Phone", "Radio", "Maps", "Settings", "Apps"};
+    private static final int[] SHORTCUT_ACTIONS = {BT_AUDIO, MUSIC, PHONE, RADIO, MAPS, SETTINGS, APPS};
     private static final int[] SHORTCUT_ICONS = {R.drawable.ic_bluetooth, R.drawable.ic_music, R.drawable.ic_phone,
-            R.drawable.ic_radio, R.drawable.ic_settings, R.drawable.ic_apps};
+            R.drawable.ic_radio, R.drawable.ic_navigation, R.drawable.ic_settings, R.drawable.ic_apps};
+    private static final float DOCK_STEP = 83.9f, DOCK_TOUCH = 81f;
 
     static final class Data {
         boolean night, lamps, over, dialGauge, speedAlert = true, playing, setupNeeded = true;
@@ -104,14 +106,14 @@ final class DashboardView extends ViewGroup {
         target(READ_SPEED, 42, 133, 270, 359, "GPS speed", null);
         target(LIMIT, 48, 361, 264, 401, "Set speed alert", actions);
         target(READ_VEHICLE, 304, 161, 998, 435, "Honda Vezel Hybrid RU3 in Wine Red", null);
-        target(LAMPS, 816, 438, 985, 485, "Headlights and fog lights in the photo", actions);
+        target(LAMPS, 816, 438, 985, 485, "Car lights in the photo", actions);
         target(MEDIA, 34, 508, 252, 571, "Music information", actions);
         target(PREVIOUS, 251, 510, 295, 565, "Previous track", actions);
         target(PLAY, 295, 510, 342, 565, "Play", actions);
         target(NEXT, 342, 510, 386, 565, "Next track", actions);
         for (int i = 0; i < SHORTCUTS.length; i++) {
-            float left = 411 + i * 97.7f;
-            target(BT_AUDIO + i, left, 507, left + 94.7f, 569, SHORTCUTS[i], actions);
+            float left = 411 + i * DOCK_STEP;
+            target(SHORTCUT_ACTIONS[i], left, 507, left + DOCK_TOUCH, 569, SHORTCUTS[i], actions);
         }
         powerScreen = new PowerScreen(context);
         powerScreen.setVisibility(GONE);
@@ -140,7 +142,7 @@ final class DashboardView extends ViewGroup {
             hit.get(READ_CLOCK).description(data.clock + " " + data.period + ", " + data.date);
             hit.get(GPS).description(data.gps + ", GPS settings");
             hit.get(NIGHT).description(data.night ? "Switch to day display" : "Switch to night display");
-            hit.get(LAMPS).description(data.lamps ? "Headlights and fog lights illustration on. Tap to turn off" : "Headlights and fog lights illustration off. Tap to turn on");
+            hit.get(LAMPS).description(data.lamps ? "Car lights shown on. Tap to show off" : "Car lights shown off. Tap to show on");
             hit.get(WEATHER).description("Weather: " + data.temperature + " " + data.place);
             hit.get(LIMIT).description(data.speedAlert ? "Speed alert: " + data.limit + " kilometres per hour" : "Speed alert off. Tap for settings");
             hit.get(PLAY).description(data.playing ? "Pause" : "Play");
@@ -342,7 +344,7 @@ final class DashboardView extends ViewGroup {
         c.clipPath(stage);
         round(c, 302, 92, 1000, 487, 0, p.panel, null);
         round(c, 302, 92, 1000, 160, 0, p.panel, data.night ? nightHeader : dayHeader);
-        drawPhoto(c);
+        drawPhoto(c, p);
         line(c, 303, 436, 999, 436, 1, p.edge);
         c.restore();
         stroke(c, 302.5f, 92.5f, 999.5f, 486.5f, 17, p.edge, 1);
@@ -369,29 +371,25 @@ final class DashboardView extends ViewGroup {
         int lampInk = data.lamps ? p.good : p.muted;
         panel(c, 819, 441, 983, 482, 9, data.lamps ? p.goodBg : p.inset, data.lamps ? p.goodEdge : p.edge);
         icon(c, R.drawable.ic_headlights, 830, 453, 19, lampInk);
-        letter(c, data.lamps ? "LIGHTS + FOG ON" : "LIGHTS + FOG OFF", 857, 465, 9, mono, lampInk, .65f);
+        letter(c, data.lamps ? "CAR LIGHTS ON" : "CAR LIGHTS OFF", 857, 465, 9, mono, lampInk, .65f);
     }
 
-    private void drawPhoto(Canvas c) {
+    private void drawPhoto(Canvas c, ConsolePalette p) {
         final float left = 303, top = 160, right = 999, bottom = 436;
+        round(c, left, top, right, bottom, 0, p.inset, null);
         Bitmap frame = car(data.night, data.lamps);
         if (frame == null) {
-            round(c, left, top, right, bottom, 0, 0xff100e12, null);
-            center(c, "Vehicle photo unavailable", (left + right) / 2, (top + bottom) / 2, 14, bold, 0xffb7abb0);
+            center(c, "Vehicle photo unavailable", (left + right) / 2, (top + bottom) / 2, 14, bold, p.muted);
             return;
         }
-        // Both frames for a palette share the same cover crop, so the lamps do not shift.
-        float scale = Math.max((right - left) / frame.getWidth(), (bottom - top) / frame.getHeight());
+        // Fit the complete original composition; don't tint even the night versions.
+        float scale = Math.min((right - left) / frame.getWidth(), (bottom - top) / frame.getHeight());
         float width = frame.getWidth() * scale, height = frame.getHeight() * scale;
-        float x = left + ((right - left) - width) * .5f;
-        float y = top + ((bottom - top) - height) * .84f;
-        c.save();
-        c.clipRect(left, top, right, bottom);
+        float x = (left + right - width) / 2;
+        float y = (top + bottom - height) / 2;
         box.set(x, y, x + width, y + height);
         prepare(Color.WHITE, Paint.Style.FILL, 0, null);
         c.drawBitmap(frame, null, box, paint);
-        if (data.night) c.drawColor(0x20080916);
-        c.restore();
     }
 
     private void dock(Canvas c, ConsolePalette p) {
@@ -410,9 +408,9 @@ final class DashboardView extends ViewGroup {
         icon(c, R.drawable.ic_next, 355, 529, 18, p.ink);
         panel(c, 405, 501, 1000, 575, 17, p.panel, p.edge);
         for (int i = 0; i < SHORTCUTS.length; i++) {
-            float left = 411 + i * 97.7f, mid = left + 47.35f;
+            float left = 411 + i * DOCK_STEP, mid = left + DOCK_TOUCH / 2;
             boolean bluetooth = i == 0;
-            if (bluetooth) panel(c, left, 507, left + 94.7f, 569, 11, p.selected, p.selectedEdge);
+            if (bluetooth) panel(c, left, 507, left + DOCK_TOUCH, 569, 11, p.selected, p.selectedEdge);
             icon(c, SHORTCUT_ICONS[i], mid - 11, 519, 22, bluetooth ? p.accent : p.ink);
             center(c, SHORTCUTS[i], mid, 555, 10.5f, bold, bluetooth ? p.selectedInk : p.muted);
         }
@@ -427,8 +425,7 @@ final class DashboardView extends ViewGroup {
     }
 
     private Bitmap car(boolean night, boolean lit) {
-        String asset = night ? (lit ? "vezel-photo-lit.webp" : "vezel-photo.webp")
-                : (lit ? "vezel-photo-day-lit.webp" : "vezel-photo-day.webp");
+        String asset = VehiclePhoto.asset(night, lit);
         if (photo != null && asset.equals(photoAsset)) return photo;
         photo = loadBitmap(asset);
         photoAsset = asset;

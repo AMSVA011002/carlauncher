@@ -115,10 +115,14 @@ badging=$("$bt/aapt2" dump badging "$apk")
    $badging == *"targetSdkVersion:'$target_sdk'"* ]] || fail 'APK Android API level mismatch'
 [[ $badging == *'DashboardActivity'* && $badging == *"provides-component:'launcher'"* ]] || fail 'Home launcher activity not packaged'
 entries=$(unzip -Z1 "$apk")
-for entry in classes.dex assets/fonts/instrument.ttf assets/vezel-photo.webp assets/vezel-photo-lit.webp \
-  assets/vezel-photo-day.webp assets/vezel-photo-day-lit.webp assets/dial-day.webp assets/dial-night.webp \
-  assets/audio/speed-warning.mp3 assets/audio/welcome.wav assets/audio/goodbye.wav assets/audio/startup-announcement.wav; do
+for entry in classes.dex assets/fonts/instrument.ttf assets/dial-day.webp assets/dial-night.webp \
+  assets/audio/speed-warning.mp3 assets/audio/welcome.wav assets/audio/goodbye.wav assets/audio/startup-announcement.wav \
+  assets/navigation/sri-lanka-outline.txt; do
   grep -Fxq "$entry" <<< "$entries" || fail "missing $entry"
+done
+for photo in day-off.jpg day-on.jpg night-off.jpg night-on.jpg; do
+  unzip -p "$apk" "assets/vehicle/$photo" | cmp -s - "shared/vehicle/$photo" \
+    || fail "missing or altered vehicle photo: $photo"
 done
 # MediaPlayer uses AssetManager.openFd, which requires an uncompressed audio entry.
 archive=$(unzip -lv "$apk")

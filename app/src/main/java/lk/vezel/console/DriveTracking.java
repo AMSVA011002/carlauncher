@@ -14,6 +14,9 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** App-process GPS and trip state. All callers and location callbacks are on the main thread. */
 final class DriveTracking implements LocationListener {
     private static final String BACKGROUND = "background_trip_tracking";
@@ -28,7 +31,8 @@ final class DriveTracking implements LocationListener {
     private final PowerManager power;
     private final TrackingSession session;
     final TripMeter trip;
-    private Observer dashboard;
+    private final List<Observer> visible = new ArrayList<>(2);
+    private Location latest;
     private boolean serviceActive, providerEnabled, shuttingDown;
     private long savedAt = -1;
 
@@ -60,13 +64,12 @@ final class DriveTracking implements LocationListener {
     boolean needsService() { return !serviceActive && canRunBackground() && providerEnabled && interactive(); }
 
     void observe(Observer observer) {
-        dashboard = observer;
+        if (!visible.contains(observer)) visible.add(observer);
         refresh();
     }
 
     void unobserve(Observer observer) {
-        if (dashboard != observer) return;
-        dashboard = null;
+        if (!visible.remove(observer)) return;
         refresh();
         checkpoint();
     }
@@ -85,7 +88,8 @@ final class DriveTracking implements LocationListener {
         providerEnabled = readProvider();
         boolean wasSampling = session.sampling();
         session.update(!shuttingDown && interactive() && precise() && providerEnabled,
-                dashboard != null, serviceActive && backgroundEnabled(), SystemClock.elapsedRealtime());
+                !visible.isEmpty(), serviceActive && backgroundEnabled(), SystemClock.elapsedRealtime());
+        if (!session.sampling()) latest = null;
         if (wasSampling && !session.sampling()) checkpoint();
         publish(null, false);
     }
@@ -119,8 +123,18 @@ final class DriveTracking implements LocationListener {
         TrackingSession.Sample sample = session.accept(new TripMeter.Fix(fixTime(fix), fix.getLatitude(), fix.getLongitude(),
                 fix.hasAccuracy() ? fix.getAccuracy() : 100, speed, fix.hasBearing() ? fix.getBearing() : -1), now);
         if (sample == TrackingSession.Sample.IGNORED) return;
+        // Navigation must see a newer weak fix instead of continuing to guide on an older good one.
+        // TripMeter independently rejects poor fixes; this still uses the same GPS callback.
+        if (Math.abs(fix.getLatitude()) <= 90 && Math.abs(fix.getLongitude()) <= 180
+                && (latest == null || fixTime(fix) > fixTime(latest))) latest = new Location(fix);
         if (savedAt < 0 || now - savedAt >= 20_000L) checkpoint();
         publish(fix, sample == TrackingSession.Sample.WARNING);
+    }
+
+    Location latestLocation() {
+        if (latest == null || !session.sampling() || !precise() || !interactive() || !providerEnabled) return null;
+        long age = SystemClock.elapsedRealtime() - fixTime(latest);
+        return age >= 0 && age <= TripMeter.STALE_MS ? latest : null;
     }
 
     static long fixTime(Location fix) { return fix.getElapsedRealtimeNanos() / 1_000_000L; }
@@ -131,7 +145,8 @@ final class DriveTracking implements LocationListener {
     @Override public void onStatusChanged(String provider, int status, Bundle extras) { /* Required on older Android. */ }
 
     private void publish(Location fix, boolean warning) {
-        if (dashboard != null) dashboard.changed(fix, warning);
+        // Observer callbacks may change which screen is visible.
+        for (Observer observer : visible.toArray(new Observer[0])) observer.changed(fix, warning);
     }
 
     void resetTrip() {

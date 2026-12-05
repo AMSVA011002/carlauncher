@@ -188,6 +188,14 @@ public final class LogicTest {
         boolean bright = LightSignal.automatic(LightSignal.factoryState(175, 50, 175), true, true);
         check(LightSignal.enabled(0, dimmed) && !LightSignal.enabled(0, bright), "Auto photo and palette follow the same reading");
         check(LightSignal.enabled(1, bright) && !LightSignal.enabled(2, dimmed), "Manual choices override automatic sync independently");
+        check(VehiclePhoto.asset(false, false).equals("vehicle/day-off.jpg"), "Daylight / lights off uses D L Off");
+        check(VehiclePhoto.asset(false, true).equals("vehicle/day-on.jpg"), "Daylight / lights on uses D L On");
+        check(VehiclePhoto.asset(true, false).equals("vehicle/night-off.jpg"), "Night / lights off uses N L Off");
+        check(VehiclePhoto.asset(true, true).equals("vehicle/night-on.jpg"), "Night / lights on uses N L On");
+        check(VehiclePhoto.asset(LightSignal.enabled(2, dimmed), LightSignal.enabled(0, dimmed)).equals("vehicle/day-on.jpg"),
+                "A manual daylight theme does not hide an automatic lights-on photo");
+        check(VehiclePhoto.asset(LightSignal.enabled(0, dimmed), LightSignal.enabled(2, dimmed)).equals("vehicle/night-off.jpg"),
+                "A lights-off photo override does not change the automatic night theme");
     }
 
     private static void registration() {

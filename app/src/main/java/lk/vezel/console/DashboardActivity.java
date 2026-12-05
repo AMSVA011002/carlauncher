@@ -682,6 +682,10 @@ public final class DashboardActivity extends Activity {
             case DashboardView.MUSIC: openMusic(); break;
             case DashboardView.PHONE: openPhone(); break;
             case DashboardView.RADIO: openRadio(); break;
+            case DashboardView.MAPS:
+                try { startActivity(new Intent(this, LankaNavigationActivity.class)); }
+                catch (RuntimeException unavailable) { toast("Sri Lanka maps could not be opened."); }
+                break;
             case DashboardView.SETTINGS: panels.settings(); break;
             case DashboardView.APPS:
                 try { startActivity(new Intent(this, AppsActivity.class)); }
