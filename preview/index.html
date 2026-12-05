@@ -7,7 +7,7 @@
   <meta name="description" content="Vezel Drive Console — a native car launcher for the Honda Vezel RU3. Interactive browser simulator.">
   <title>Vezel Drive Console</title>
   <link rel="icon" href="/shared/honda-badge.webp" type="image/webp">
-  <link rel="preload" href="/shared/vezel-photo-day.webp" as="image">
+  <link rel="preload" href="/shared/vehicle/day-off.jpg" as="image">
   <link rel="stylesheet" href="/console.css">
   <script type="module" src="/console.js"></script>
 </head>
@@ -73,12 +73,12 @@
         </div>
         <figure class="vehicle-scene">
           <div class="scene-frames scene-day">
-            <img src="/shared/vezel-photo-day.webp" alt="Wine Red Honda, front and side in daylight" width="1024" height="572">
-            <img class="scene-on" src="/shared/vezel-photo-day-lit.webp" alt="" aria-hidden="true" width="1024" height="572">
+            <img class="scene-off" src="/shared/vehicle/day-off.jpg" alt="Wine Red Honda Vezel in daylight, car lights off" width="1376" height="768">
+            <img class="scene-on" src="/shared/vehicle/day-on.jpg" alt="Wine Red Honda Vezel in daylight, car lights on" width="1377" height="768">
           </div>
           <div class="scene-frames scene-night">
-            <img src="/shared/vezel-photo.webp" alt="Wine Red Honda Vezel, front and side at night" width="1024" height="576">
-            <img class="scene-on" src="/shared/vezel-photo-lit.webp" alt="" aria-hidden="true" width="1024" height="576">
+            <img class="scene-off" src="/shared/vehicle/night-off.jpg" alt="Wine Red Honda Vezel at night, car lights off" width="1377" height="768">
+            <img class="scene-on" src="/shared/vehicle/night-on.jpg" alt="Wine Red Honda Vezel at night, car lights on" width="1376" height="768">
           </div>
         </figure>
         <div class="vehicle-footer">
@@ -87,7 +87,7 @@
             <span class="vehicle-edition eyebrow" id="photo-edition">PHOTO EDITION</span>
             <span class="registration" id="registration-badge" hidden><small>REGISTRATION</small><b id="registration-label"></b></span>
           </div>
-          <button class="headlight-button" type="button" id="lamps" aria-pressed="false" title="Toggle headlights and fog lamp in the photo"><svg class="icon" aria-hidden="true"><use href="/icons.svg#headlights"></use></svg><span id="light-label">LIGHTS + FOG OFF</span></button>
+          <button class="headlight-button" type="button" id="lamps" aria-pressed="false" title="Toggle the lights shown in the car photo"><svg class="icon" aria-hidden="true"><use href="/icons.svg#headlights"></use></svg><span id="light-label">CAR LIGHTS OFF</span></button>
         </div>
       </section>
     </div>
@@ -109,6 +109,7 @@
         <button class="dock-button" type="button" data-panel="music"><svg class="icon" aria-hidden="true"><use href="/icons.svg#music"></use></svg><span>Music</span></button>
         <button class="dock-button" type="button" data-panel="phone"><svg class="icon" aria-hidden="true"><use href="/icons.svg#phone"></use></svg><span>Phone</span></button>
         <button class="dock-button" type="button" data-panel="radio"><svg class="icon" aria-hidden="true"><use href="/icons.svg#radio"></use></svg><span>Radio</span></button>
+        <button class="dock-button" type="button" data-panel="maps"><svg class="icon" aria-hidden="true"><use href="/icons.svg#navigation"></use></svg><span>Maps</span></button>
         <button class="dock-button" type="button" data-panel="settings"><svg class="icon" aria-hidden="true"><use href="/icons.svg#settings"></use></svg><span>Settings</span></button>
         <button class="dock-button" type="button" data-panel="apps"><svg class="icon" aria-hidden="true"><use href="/icons.svg#apps"></use></svg><span>Apps</span></button>
       </nav>
@@ -130,6 +131,41 @@
       <div id="apps-grid" class="apps-grid" aria-label="Sample apps"></div>
       <p class="apps-empty" id="apps-empty" hidden>No apps match your search.</p>
       <footer class="apps-footer eyebrow">YOUR INSTALLED HEAD UNIT APPS APPEAR HERE IN THE ANDROID LAUNCHER</footer>
+    </section>
+    <section id="maps-page" class="maps-page" aria-labelledby="maps-heading" hidden>
+      <header class="maps-header">
+        <span class="mark map-mark"><svg class="icon" aria-hidden="true"><use href="/icons.svg#navigation"></use></svg></span>
+        <div class="maps-title"><span class="eyebrow">VEZEL / NAVIGATION</span><h1 id="maps-heading" tabindex="-1">Sri Lanka maps</h1></div>
+        <span class="maps-chip eyebrow"><i></i> OFFLINE / LK</span>
+        <button class="action" id="maps-back" type="button"><svg class="icon" aria-hidden="true"><use href="/icons.svg#back"></use></svg>Dashboard</button>
+      </header>
+      <div class="maps-workspace">
+        <aside class="maps-inspector">
+          <span class="eyebrow maps-kicker">BROWSER DEMO / KATUBEDDA</span>
+          <h2>Where to?</h2>
+          <p class="maps-intro">Try updated turn directions on real Moratuwa roads. Destination search and live GPS are available on Android.</p>
+          <div class="maps-field"><span class="eyebrow">SAMPLE START</span><b>Galle Road, Moratuwa</b></div>
+          <label class="maps-field" for="maps-destination"><span class="eyebrow">SAMPLE DESTINATION</span><select id="maps-destination" disabled aria-label="Sample destination"><option>Loading local map…</option></select></label>
+          <div id="maps-route" class="maps-route" hidden aria-live="polite">
+            <span class="maps-maneuver" id="maps-maneuver" aria-hidden="true">↑</span><div><b id="maps-instruction"></b><small id="maps-summary"></small></div>
+          </div>
+          <button class="action primary maps-action" id="maps-preview" type="button" disabled>Preview sample route</button>
+          <button class="action maps-action" id="maps-next" type="button" hidden>Next guidance step</button>
+          <details class="maps-setup"><summary>Setup on Android</summary><p>Open <b>Maps → Download Sri Lanka</b> on Wi-Fi, or import the Sri Lanka <b>.osm.pbf</b> from USB. If a map is already installed, choose <b>Map data → Download / update Sri Lanka</b> for more searchable places and addresses. This demo doesn't read your GPS.</p></details>
+          <p id="maps-error" class="maps-error" hidden>Could not load the local sample. Reopen Maps to retry.</p>
+        </aside>
+        <div class="maps-frame">
+          <canvas id="maps-canvas" aria-label="Interactive Sri Lanka map with a local Moratuwa road sample" tabindex="0"></canvas>
+          <span id="maps-extent" class="map-caption eyebrow">SRI LANKA / OVERVIEW</span>
+          <div class="maps-controls" aria-label="Map controls">
+            <button class="action" id="maps-zoom-in" type="button" aria-label="Zoom in">+</button>
+            <button class="action" id="maps-zoom-out" type="button" aria-label="Zoom out">−</button>
+            <button class="action maps-label-control" id="maps-fit" type="button">Fit route</button>
+            <button class="action maps-label-control" id="maps-island" type="button">Island</button>
+          </div>
+        </div>
+      </div>
+      <footer class="maps-footer"><span class="eyebrow">NORTH UP · NO LIVE GPS IN PREVIEW</span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · ODbL</a></footer>
     </section>
     <div class="welcome" id="welcome" hidden role="status">
       <div class="welcome-center"><img src="/shared/honda-badge.webp" alt="Honda"><strong id="greeting">Welcome</strong><span>HONDA / VEZEL</span></div>

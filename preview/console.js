@@ -1,3 +1,5 @@
+import { showMapDemo } from "./navigation.js";
+
 const $ = (id) => document.getElementById(id);
 const consoleView = $('console');
 const panel = $('panel');
@@ -127,7 +129,7 @@ function renderAppearance() {
   $('night').setAttribute('aria-label', nextDisplay);
   $('night').querySelector('use').setAttribute('href', `/icons.svg#${isNight ? 'sun' : 'moon'}`);
   $('lamps').setAttribute('aria-pressed', String(lamps));
-  $('light-label').textContent = lamps ? 'LIGHTS + FOG ON' : 'LIGHTS + FOG OFF';
+  $('light-label').textContent = lamps ? 'CAR LIGHTS ON' : 'CAR LIGHTS OFF';
   $('demo-lights').setAttribute('aria-pressed', String(demoHeadlights));
   $('demo-lights-label').textContent = `DEMO · LIGHTS ${demoHeadlights ? 'ON' : 'OFF'}`;
   renderAppearanceButtons();
@@ -146,7 +148,7 @@ function toast(message) {
 }
 const dashboardNodes = [...consoleView.querySelectorAll('.topbar,.main-panels,.dock-row,.console-footer')];
 function syncDashboardInput() {
-  const blocked = !$('apps-page').hidden || !$('welcome').hidden;
+  const blocked = !$('apps-page').hidden || !$('maps-page').hidden || !$('welcome').hidden;
   dashboardNodes.forEach(node => { node.inert = blocked; });
 }
 function greeting(goodbye = false) {
@@ -162,12 +164,12 @@ function greeting(goodbye = false) {
   void element.offsetWidth;
   element.classList.add('active');
   syncDashboardInput();
-  $('apps-page').inert = true;
+  $('apps-page').inert = $('maps-page').inert = true;
   if (config.powerTones) playCue(goodbye ? 'goodbye.wav' : 'welcome.wav', .80);
   welcomeTimer = setTimeout(() => {
     element.hidden = true;
     element.classList.remove('active');
-    $('apps-page').inert = false;
+    $('apps-page').inert = $('maps-page').inert = false;
     syncDashboardInput();
   }, goodbye ? 2880 : 2600);
 }
@@ -300,7 +302,7 @@ const panels = {
   weather: ['SIMULATED WEATHER', 'Colombo'],
 };
 function show(name) {
-  if (name === 'apps') { openApps(); return; }
+  if (name === 'apps' || name === 'maps') { openPage(name); return; }
   if (!(name in panels)) return;
   $('panel-kicker').textContent = panels[name][0];
   $('panel-title').textContent = panels[name][1];
@@ -405,7 +407,8 @@ document.addEventListener('click', e => {
 const catalog = [
   ['phone', 'phone', 'Bluetooth phone', 'Hands-free calling', 'sage'],
   ['bt-audio', 'bluetooth', 'BT Audio', 'Bluetooth music', 'blue'],
-  ['', 'navigation', 'Google Maps', 'Map app', 'sage', 'https://www.google.com/maps/'],
+  ['maps', 'navigation', 'Sri Lanka maps', 'Built-in · Offline navigation', 'sage'],
+  ['', 'navigation', 'Google Maps', 'External map app', 'sage', 'https://www.google.com/maps/'],
   ['music', 'music', 'Music', 'Media player', 'plum'],
   ['radio', 'radio', 'Radio', 'FM tuner', 'copper'],
   ['settings', 'settings', 'Settings', 'Drive console', 'copper'],
@@ -424,39 +427,49 @@ function renderApps() {
   $('apps-count').textContent = `${matches.length} ${matches.length === 1 ? 'APP' : 'APPS'} / A–Z`;
   $('apps-empty').hidden = matches.length > 0;
 }
-function syncApps(focus = false) {
-  const open = location.hash === '#apps';
-  if (open === !$('apps-page').hidden) return;
+function syncPages(focus = false) {
+  const apps = location.hash === '#apps', maps = location.hash === '#maps';
+  const switchedFrom = !$('maps-page').hidden ? 'maps' : !$('apps-page').hidden ? 'apps' : '';
+  if (apps === !$('apps-page').hidden && maps === !$('maps-page').hidden) return;
   if (panel.open) panel.close();
-  $('apps-page').hidden = !open;
-  consoleView.classList.toggle('showing-apps', open);
+  $('apps-page').hidden = !apps;
+  $('maps-page').hidden = !maps;
+  consoleView.classList.toggle('showing-apps', apps);
+  consoleView.classList.toggle('showing-maps', maps);
   syncDashboardInput();
-  if (open) {
+  if (apps) {
     $('apps-search').value = '';
     renderApps();
-    window.scrollTo(0,0);
-    if (focus) $('apps-heading').focus({ preventScroll: true });
-  } else if (focus) document.querySelector('.dock-button[data-panel="apps"]').focus({ preventScroll: true });
+  }
+  if (maps) showMapDemo();
+  if (apps || maps) {
+    window.scrollTo(0, 0);
+    if (focus) $(maps ? 'maps-heading' : 'apps-heading').focus({ preventScroll: true });
+  } else if (focus && switchedFrom) document.querySelector(`.dock-button[data-panel="${switchedFrom}"]`).focus({ preventScroll: true });
 }
-function openApps() {
-  if (location.hash !== '#apps') history.pushState({ vezelFromDashboard: true }, '', '#apps');
-  syncApps(true);
+function openPage(name) {
+  if (location.hash !== `#${name}`) {
+    const method = /^#(maps|apps)$/.test(location.hash) ? 'replaceState' : 'pushState';
+    history[method]({ vezelFromDashboard: method === 'pushState' || history.state?.vezelFromDashboard }, '', `#${name}`);
+  }
+  syncPages(true);
 }
-function closeApps() {
+function closePage() {
   if (history.state?.vezelFromDashboard) history.back();
   else {
     history.replaceState(null, '', location.pathname + location.search);
-    syncApps(true);
+    syncPages(true);
   }
 }
 $('apps-search').addEventListener('input', renderApps);
-$('apps-back').addEventListener('click', closeApps);
-window.addEventListener('hashchange', () => syncApps(true));
-window.addEventListener('popstate', () => syncApps(true));
+$('apps-back').addEventListener('click', closePage);
+$('maps-back').addEventListener('click', closePage);
+window.addEventListener('hashchange', () => syncPages(true));
+window.addEventListener('popstate', () => syncPages(true));
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !$('apps-page').hidden && !panel.open && $('welcome').hidden) closeApps();
+  if (event.key === 'Escape' && (!$('apps-page').hidden || !$('maps-page').hidden) && !panel.open && $('welcome').hidden) closePage();
 });
-syncApps();
+syncPages();
 $('panel-close').addEventListener('click', () => panel.close());
 panel.addEventListener('click', e => { if (e.target === panel) panel.close(); });
 renderAppearance(); renderGauge(); renderTrip(); renderTrack();

@@ -61,6 +61,11 @@
             android:configChanges="uiMode"
             android:exported="false"
             android:screenOrientation="sensorLandscape"/>
+        <activity
+            android:name=".LankaNavigationActivity"
+            android:configChanges="keyboardHidden|orientation|screenSize|uiMode"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"/>
         <receiver android:name=".StartupBootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
