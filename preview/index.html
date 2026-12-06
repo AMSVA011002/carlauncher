@@ -93,7 +93,20 @@
           <span class="map-north" role="img" aria-label="Direction of north">N<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><g class="north-pointer"><path d="M12 3 19 20 12 16 5 20Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></g></svg></span>
         </div>
         <div class="map-bottom">
-          <div class="map-status"><span class="eyebrow"><i></i> GPS FOLLOW SAMPLE</span><b>Katubedda, Moratuwa</b></div>
+          <div class="map-location">
+            <button id="home-locate" class="map-status" type="button" aria-label="Center on the sample GPS location and show details" aria-expanded="false" aria-controls="home-location-details" aria-describedby="home-location-name" title="Center on the sample GPS location">
+              <span class="eyebrow"><i aria-hidden="true"></i><span id="home-location-status">GPS FOLLOW SAMPLE</span></span>
+              <b id="home-location-name">Katubedda, Moratuwa</b>
+              <span id="home-location-details" class="map-location-details" hidden>
+                <span id="home-location-note">Loading the map sample…</span>
+                <span id="home-location-coordinates" class="map-location-coordinates" hidden></span>
+              </span>
+              <svg class="icon map-locate-icon" aria-hidden="true"><use href="/icons.svg#locate"></use></svg>
+            </button>
+            <button id="home-location-close" class="map-location-close" type="button" aria-label="Hide location details" title="Hide location details" hidden>
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#close"></use></svg>
+            </button>
+          </div>
           <div class="home-scale" aria-hidden="true"><span>50 m</span><i></i></div>
         </div>
         <a class="home-map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · ODbL</a>

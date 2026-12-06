@@ -61,9 +61,11 @@ public final class DashboardActivity extends Activity {
     private DriveTracking tracking;
     private TripMeter trip;
     private LankaMapFiles homeFiles;
-    private Future<?> homeMapWork;
-    private int homeMapGeneration;
-    private boolean homeMapChecked, previousMapFix;
+    private final DashboardLocation homeLocation = new DashboardLocation();
+    private LankaMap homeRoads;
+    private Future<?> homeMapWork, homeNamesWork;
+    private int homeMapGeneration, homeNamesGeneration;
+    private boolean homeMapChecked;
     private boolean started, resumed, working, screenRegistered, destroyed;
     private long offAt = -1, clockMinute = -1;
     private int previousSpeed = -2;
@@ -92,7 +94,8 @@ public final class DashboardActivity extends Activity {
             weather.refresh(false);
             WeatherClient.Reading current = weather.current();
             if (clockMinute != System.currentTimeMillis() / 60_000L || previousSpeed != trip.speed(now)
-                    || previousFix != trip.hasFix(now) || (previousMapFix && tracking.latestLocation() == null) || weatherStamp != (current == null ? -1 : current.at)
+                    || previousFix != trip.hasFix(now) || (homeLocation.camera.hasFix() && tracking.latestLocation() == null)
+                    || weatherStamp != (current == null ? -1 : current.at)
                     || weatherCached != (current != null && weather.cached(current))) render();
             main.postDelayed(this, 1_000L);
         }
@@ -143,7 +146,7 @@ public final class DashboardActivity extends Activity {
         trip = tracking.trip;
         homeFiles = new LankaMapFiles(this);
         locations = getSystemService(LocationManager.class);
-        dashboard = new DashboardView(this, this::dispatch, this::checkStartup);
+        dashboard = new DashboardView(this, this::dispatch, this::checkStartup, homeLocation);
         widgetSelection = WidgetSelection.read(prefs.getInt(HOME_WIDGETS, DashboardWidget.DEFAULT), prefs.getString(HOME_APP_WIDGETS, ""));
         dashboard.data.dialGauge = prefs.getBoolean(DIAL_GAUGE, true);
         dashboard.data.registration = prefs.contains(REGISTRATION)
@@ -262,6 +265,7 @@ public final class DashboardActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (dashboard.hidePowerScreen()) { audio.stopGreeting(); return; }
+        if (hideHomeLocation()) return;
         if (homeLaunch()) return;
         super.onBackPressed();
     }
@@ -685,17 +689,37 @@ public final class DashboardActivity extends Activity {
         dashboard.refresh();
     }
 
+    private boolean homeMapActive() { return !destroyed && working && resumed && !shuttingDown; }
+
+    private void locateHome() {
+        if (!homeMapActive()) return;
+        homeLocation.show();
+        // Reuse the existing listener. Read the fix immediately or follow the next fresh one.
+        if (!tracking.sampling()) tracking.refresh();
+        render();
+    }
+
+    private boolean hideHomeLocation() {
+        if (!homeLocation.hide()) return false;
+        cancelHomeNames();
+        render();
+        return true;
+    }
+
     private void positionHomeMap(int heading) {
-        Location location = working && resumed && !shuttingDown ? tracking.latestLocation() : null;
+        Location location = homeMapActive() ? tracking.latestLocation() : null;
         Point point = location != null && location.hasAccuracy()
                 ? DashboardCamera.precisePoint(location.getLatitude(), location.getLongitude(), location.getAccuracy()) : null;
-        previousMapFix = point != null;
+        homeLocation.position(point, heading, point == null ? 0 : location.getAccuracy());
         // Show the fix even without road coverage. Only open the offline pack when it can help.
-        if (point != null && point.covered() && !homeMapChecked) {
+        if (point == null || !point.covered()) {
+            cancelHomeNames();
+        } else if (!homeMapChecked) {
             homeMapChecked = true;
             if (homeFiles.installed()) openHomeMap();
         }
-        dashboard.mapPosition(point, heading);
+        Point origin = homeLocation.lookupPoint();
+        if (homeRoads != null && origin != null && homeNamesWork == null) lookupHomeNames(homeRoads, origin);
     }
 
     private void openHomeMap() {
@@ -707,18 +731,45 @@ public final class DashboardActivity extends Activity {
             if (Thread.currentThread().isInterrupted()) return;
             LankaMap map = opened;
             main.post(() -> {
-                if (ticket != homeMapGeneration || destroyed || !resumed || !working || shuttingDown) return;
+                if (ticket != homeMapGeneration || !homeMapActive()) return;
                 homeMapWork = null;
+                homeRoads = map;
                 dashboard.savedMap(map);
                 render();
             });
         });
     }
 
+    private void lookupHomeNames(LankaMap map, Point origin) {
+        int ticket = ++homeNamesGeneration;
+        homeNamesWork = LankaMapFiles.WORK.submit(() -> {
+            LankaMap.Nearby nearby;
+            try { nearby = map.nearby(origin); }
+            catch (RuntimeException unavailable) { nearby = null; } // GPS coordinates are still useful.
+            LankaMap.Nearby result = nearby;
+            if (Thread.currentThread().isInterrupted()) return;
+            main.post(() -> {
+                if (ticket != homeNamesGeneration || !homeMapActive()) return;
+                homeNamesWork = null;
+                homeLocation.resolved(origin, result);
+                render();
+            });
+        });
+    }
+
+    private void cancelHomeNames() {
+        if (homeNamesWork == null) return;
+        homeNamesGeneration++;
+        homeNamesWork.cancel(true);
+        homeNamesWork = null;
+    }
+
     private void releaseHomeMap() {
         homeMapGeneration++;
         if (homeMapWork != null) { homeMapWork.cancel(true); homeMapWork = null; }
-        homeMapChecked = previousMapFix = false;
+        cancelHomeNames();
+        homeMapChecked = false;
+        homeRoads = null;
         if (dashboard != null) dashboard.clearHomeMap();
     }
 
@@ -775,6 +826,8 @@ public final class DashboardActivity extends Activity {
                 lights.setLampMode(dashboard.data.lamps ? 2 : 1); break;
             case DashboardView.GPS:
             case DashboardView.GPS_CARD: requestGps(); break;
+            case DashboardView.HOME_LOCATE: locateHome(); break;
+            case DashboardView.HOME_LOCATION_CLOSE: hideHomeLocation(); break;
             case DashboardView.LIMIT: panels.speed(); break;
             case DashboardView.BT_AUDIO: openBluetoothAudio(); break;
             case DashboardView.MEDIA: panels.media(); break;
