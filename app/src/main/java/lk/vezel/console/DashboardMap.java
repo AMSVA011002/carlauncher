@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 
 import org.json.JSONArray;
@@ -17,7 +18,6 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 import lk.vezel.console.nav.LankaMap;
 import lk.vezel.console.nav.LankaRegion.Point;
@@ -33,7 +33,7 @@ final class DashboardMap {
             NIGHT = {0xffd29b61, 0xffd29b61, 0xffa57c5c, 0xff8f6a51, 0xff8f6a51, 0xff44414b, 0xff2a282f};
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final Path arrow = new Path();
-    private final DashboardCamera camera = new DashboardCamera();
+    private final DashboardCamera camera;
     private final Matrix roadFrame = new Matrix();
     private final Path[] sample = paths(), live = paths();
     private final List<Label> sampleLabels = new ArrayList<>(), liveLabels = new ArrayList<>();
@@ -41,10 +41,10 @@ final class DashboardMap {
     private final float[] usedPositions = new float[MAX_LABELS * 2], xy = new float[2];
     private LankaMap map;
     private Point roadOrigin;
-    private String coordinates = "";
     private boolean sampleReady;
 
-    DashboardMap(Context context) {
+    DashboardMap(Context context, DashboardCamera camera) {
+        this.camera = camera;
         paint.setStrokeCap(Paint.Cap.ROUND); paint.setStrokeJoin(Paint.Join.ROUND);
         paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); paint.setTextSize(10);
         paint.setTextAlign(Paint.Align.CENTER);
@@ -85,32 +85,17 @@ final class DashboardMap {
         liveLabels.clear();
     }
 
-    void clear() {
-        map(null);
-        camera.clear();
-        coordinates = "";
-    }
-
-    void position(Point value, int heading) {
-        Point before = camera.center();
-        camera.position(value, heading);
-        if (value != null && (before == null || before.lat != value.lat || before.lon != value.lon)) {
-            coordinates = String.format(Locale.ROOT, "%.5f, %.5f", value.lat / 1e6, value.lon / 1e6);
-        }
-    }
-
     boolean followView() { return camera.center() != null; }
     boolean hasFix() { return camera.hasFix(); }
     boolean inCoverage() { return followView() && camera.center().covered(); }
     boolean savedRoads() { return map != null && inCoverage(); }
     boolean sampleReady() { return sampleReady; }
-    String coordinates() { return hasFix() ? coordinates : ""; }
     double zoom() { return camera.zoom(); }
     int scaleMeters() { return camera.scaleMeters(); }
     float rotation() { return camera.rotation(); }
     static int gpsBlue(boolean night) { return night ? 0xff5aaaff : 0xff176ec7; }
 
-    void draw(Canvas canvas, boolean night) {
+    void draw(Canvas canvas, boolean night, RectF overlay) {
         int ground = night ? 0xff151419 : 0xffeee8dd;
         int casing = night ? 0xff242129 : 0xffc9bcae;
         int ink = night ? 0xffd5c9c7 : 0xff534f51;
@@ -123,10 +108,10 @@ final class DashboardMap {
             canvas.save(); canvas.concat(roadFrame);
             drawRoads(canvas, live, casing, colors);
             canvas.restore();
-            drawLabels(canvas, liveLabels, roadFrame, ground, ink);
+            drawLabels(canvas, liveLabels, roadFrame, ground, ink, overlay);
         } else if (!followView() && sampleReady) {
             drawRoads(canvas, sample, casing, colors);
-            drawLabels(canvas, sampleLabels, null, ground, ink);
+            drawLabels(canvas, sampleLabels, null, ground, ink, overlay);
             drawSamplePin(canvas, night, ground);
         }
         if (camera.hasFix()) drawLivePosition(canvas, night);
@@ -139,13 +124,14 @@ final class DashboardMap {
         }
     }
 
-    private void drawLabels(Canvas c, List<Label> candidates, Matrix frame, int ground, int ink) {
+    private void drawLabels(Canvas c, List<Label> candidates, Matrix frame, int ground, int ink, RectF overlay) {
         int count = 0;
         for (Label label : candidates) {
             xy[0] = label.x; xy[1] = label.y;
             if (frame != null) frame.mapPoints(xy);
             float x = xy[0], y = xy[1];
             if (x - label.half < 273 || x + label.half > 768 || y < 168 || y > 443
+                    || (y - 4 >= overlay.top && y - 18 <= overlay.bottom && x + label.half > overlay.left && x - label.half < overlay.right)
                     || (Math.abs(x - X) < label.half + 25 && Math.abs(y - Y) < 30)) continue;
             boolean used = false;
             for (int i = 0; i < count && !used; i++) {

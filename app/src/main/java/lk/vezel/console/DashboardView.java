@@ -25,7 +25,6 @@ import java.io.IOException;
 import java.io.InputStream;
 
 import lk.vezel.console.nav.LankaMap;
-import lk.vezel.console.nav.LankaRegion.Point;
 
 /** Fixed head-unit design coordinates, scaled uniformly. Real focusable Views sit over the artwork. */
 final class DashboardView extends ViewGroup {
@@ -34,7 +33,8 @@ final class DashboardView extends ViewGroup {
             MEDIA = 8, PREVIOUS = 9, PLAY = 10, NEXT = 11, BT_AUDIO = 12, MUSIC = 13,
             PHONE = 14, RADIO = 15, SETTINGS = 16, APPS = 17, READ_SPEED = 18, READ_CLOCK = 19, SETUP = 20, MAPS = 22,
             HOME = 23, TRIPS = 24, FIND = 25, WEATHER_CARD = 26, TOP_SETTINGS = 27, TRIP_CARD = 29, GPS_CARD = 30;
-    static final int APP_CARD_FIRST = 31;
+    static final int APP_CARD_FIRST = 31, HOME_LOCATE = APP_CARD_FIRST + DashboardWidget.CAPACITY,
+            HOME_LOCATION_CLOSE = HOME_LOCATE + 1;
     private static final int READ_VEHICLE = 21, READ_COMPASS = 28;
     private static final String[] SHORTCUTS = {"Home", "Maps", "Trips", "Music", "Radio", "BT Audio", "Phone", "Apps", "Settings"};
     private static final int[] SHORTCUT_ACTIONS = {HOME, MAPS, TRIPS, MUSIC, RADIO, BT_AUDIO, PHONE, APPS, SETTINGS};
@@ -44,6 +44,8 @@ final class DashboardView extends ViewGroup {
     private static final float DOCK_TOP = 526, DOCK_BOTTOM = 586, DOCK_MID = (DOCK_TOP + DOCK_BOTTOM) / 2;
     private static final float DOCK_STEP = 108.5f, DOCK_TOUCH = 104.5f;
     private static final DashboardWidget[] WIDGETS = DashboardWidget.values();
+    private static final int LOC_LEFT = 275, LOC_TOP = 445, LOC_RIGHT = 467, LOC_BOTTOM = 490,
+            LOC_OPEN_TOP = 405, LOC_OPEN_RIGHT = 561, LOC_CLOSE_SIZE = 44;
 
     static final class Data {
         boolean night, lamps, over, dialGauge, speedAlert = true, playing, setupNeeded = true;
@@ -82,6 +84,9 @@ final class DashboardView extends ViewGroup {
             compassForward = polygon(0, -17.5f, 7, 7, 0, 3, -7, 7),
             compassFacet = polygon(0, -17.5f, 0, 3, -7, 7);
     private final DashboardMap homeMap;
+    private final DashboardLocation homeLocation;
+    private final RectF locationBox = new RectF(LOC_LEFT, LOC_TOP, LOC_RIGHT, LOC_BOTTOM);
+    private String locationStatus = "", locationTitle = "", locationHint = "", locationNumbers = "";
     private final Shader dayBackdrop = gradient(20, 0, W, H, 0xfff5ede2, 0xffe8ded5),
             nightBackdrop = gradient(20, 0, W, H, 0xff19151f, 0xff101118),
             buttonFill = gradient(864, 100, 908, 144, 0xffffcfaa, 0xffe29863),
@@ -99,16 +104,17 @@ final class DashboardView extends ViewGroup {
     private Bitmap photo, gauge;
     private float scale = 1, offsetX, offsetY;
 
-    DashboardView(Context context, Actions actions, Runnable onPowerScreenHidden) {
+    DashboardView(Context context, Actions actions, Runnable onPowerScreenHidden, DashboardLocation homeLocation) {
         super(context);
         this.onPowerScreenHidden = onPowerScreenHidden;
+        this.homeLocation = homeLocation;
         setWillNotDraw(false);
         setClipChildren(false);
         Typeface font;
         try { font = Typeface.createFromAsset(context.getAssets(), "fonts/instrument.ttf"); }
         catch (RuntimeException ignored) { font = bold; }
         instrument = font;
-        homeMap = new DashboardMap(context);
+        homeMap = new DashboardMap(context, homeLocation.camera);
         badge = context.getDrawable(R.drawable.honda_badge);
         needle.moveTo(-17, -2.7f);
         needle.lineTo(73, -1.7f);
@@ -128,6 +134,9 @@ final class DashboardView extends ViewGroup {
         target(READ_VEHICLE, 44, 311, 250, 417, "Honda Vezel Hybrid RU3 in Wine Red", null);
         target(LAMPS, 180, 414, 250, 458, "Car lights in the photo", actions);
         target(FIND, 275, 93, 533, 146, "Where to? Find a Sri Lanka destination", actions);
+        target(HOME_LOCATE, LOC_LEFT, LOC_TOP, LOC_RIGHT, LOC_BOTTOM, "Center map on GPS and show location details", actions);
+        target(HOME_LOCATION_CLOSE, LOC_OPEN_RIGHT - LOC_CLOSE_SIZE, LOC_OPEN_TOP, LOC_OPEN_RIGHT,
+                LOC_OPEN_TOP + LOC_CLOSE_SIZE, "Hide location details", actions);
         target(DashboardWidget.MUSIC, MEDIA, 793, 32, 979, 90, "Music information", actions);
         target(DashboardWidget.MUSIC, PREVIOUS, 793, 100, 837, 144, "Previous track", actions);
         target(DashboardWidget.MUSIC, PLAY, 864, 100, 908, 144, "Play", actions);
@@ -205,6 +214,7 @@ final class DashboardView extends ViewGroup {
     }
 
     void refresh() {
+        refreshLocation();
         if (!starting) {
             hit.get(SETUP).setVisibility(data.setupNeeded ? VISIBLE : INVISIBLE);
             hit.get(READ_SPEED).description((data.speed < 0 ? "GPS speed unavailable" : data.speed + " kilometres per hour")
@@ -231,15 +241,76 @@ final class DashboardView extends ViewGroup {
 
     private static String themeName(int mode) { return mode == 1 ? "NIGHT" : mode == 2 ? "DAY" : "AUTO"; }
 
+    private void refreshLocation() {
+        boolean expanded = homeLocation.expanded(), live = homeMap.hasFix();
+        Target locate = hit.get(HOME_LOCATE);
+        float top = expanded ? LOC_OPEN_TOP : LOC_TOP;
+        if (locationBox.top != top) {
+            locationBox.set(LOC_LEFT, top, expanded ? LOC_OPEN_RIGHT : LOC_RIGHT, LOC_BOTTOM);
+            locate.area.set(locationBox);
+            if (expanded) locate.area.right -= LOC_CLOSE_SIZE;
+            boolean focusLocate = !expanded && hit.get(HOME_LOCATION_CLOSE).isFocused();
+            updateTargets();
+            if (focusLocate) locate.requestFocus();
+            requestLayout();
+        }
+        locationHint = locationNumbers = "";
+        if (live && expanded) {
+            String road = homeLocation.road(), locality = homeLocation.locality();
+            locationStatus = "LIVE GPS · LOCATION";
+            locationTitle = !road.isEmpty() ? "Near " + road : !locality.isEmpty() ? "Near " + locality : "Current location";
+            if (!homeMap.inCoverage()) locationHint = "Outside Sri Lanka map coverage";
+            else if (!homeMap.savedRoads()) locationHint = "Saved map unavailable";
+            else if (!road.isEmpty() && !locality.isEmpty()) locationHint = "Nearby area: " + locality;
+            else if (!road.isEmpty() || !locality.isEmpty()) locationHint = "From saved map";
+            else locationHint = homeLocation.lookupPoint() != null ? "Looking up nearby map names…" : "No nearby name in saved map";
+            locationNumbers = homeLocation.coordinates() + "  ·  ±" + homeLocation.accuracy() + " m";
+        } else if (live) {
+            locationStatus = homeMap.savedRoads() ? "LIVE GPS · SAVED MAP"
+                    : homeMap.inCoverage() ? "LIVE GPS · ADD MAP" : "GPS · OUTSIDE SRI LANKA";
+            locationTitle = homeLocation.coordinates();
+        } else if (expanded) {
+            locationStatus = !homeMap.followView() && homeMap.sampleReady() ? "MAP SAMPLE · NO LIVE GPS" : "NO LIVE GPS";
+            switch (data.gps) {
+                case "ENABLE GPS":
+                    locationTitle = "Precise location is off";
+                    locationHint = "Tap GPS above to allow it.";
+                    break;
+                case "GPS OFF":
+                    locationTitle = "Android location is off";
+                    locationHint = "Tap GPS above to turn it on.";
+                    break;
+                case "GPS PAUSED":
+                    locationTitle = "GPS is unavailable";
+                    locationHint = "Tap GPS above to check setup.";
+                    break;
+                default:
+                    locationTitle = "Waiting for a GPS fix";
+                    locationHint = "Centers when a precise fix arrives.";
+                    break;
+            }
+        } else if (homeMap.followView()) {
+            locationStatus = "NO LIVE GPS";
+            locationTitle = homeMap.savedRoads() ? "Last map view" : "Waiting for GPS";
+        } else {
+            locationStatus = homeMap.sampleReady() ? "LOCAL MAP SAMPLE" : "OFFLINE MAP";
+            locationTitle = homeMap.sampleReady() ? "Katubedda, Moratuwa" : "Open Maps to get started";
+        }
+        locate.description("Center map on GPS and show location details. " + locationStatus + ". " + locationTitle
+                + (locationHint.isEmpty() ? "" : ". " + locationHint)
+                + (locationNumbers.isEmpty() ? "" : ". " + homeLocation.coordinates()
+                        + ", GPS accuracy within about " + homeLocation.accuracy() + " metres"));
+    }
+
     void savedMap(LankaMap map) { homeMap.map(map); invalidate(); }
-    void clearHomeMap() { homeMap.clear(); invalidate(); }
-    void mapPosition(Point point, int heading) { homeMap.position(point, heading); }
+    void clearHomeMap() { homeMap.map(null); homeLocation.clear(); refreshLocation(); invalidate(); }
 
     private void updateTargets() {
         for (int i = 0; i < hit.size(); i++) {
             Target view = hit.valueAt(i);
-            boolean visible = !starting && (hit.keyAt(i) != SETUP || data.setupNeeded)
-                    && view.cardTop() >= 0;
+            int action = hit.keyAt(i);
+            boolean visible = !starting && (action != SETUP || data.setupNeeded)
+                    && (action != HOME_LOCATION_CLOSE || homeLocation.expanded()) && view.cardTop() >= 0;
             view.setVisibility(visible ? VISIBLE : INVISIBLE);
         }
     }
@@ -307,7 +378,7 @@ final class DashboardView extends ViewGroup {
         canvas.scale(scale, scale);
         canvas.clipRect(0, 0, W, H);
         round(canvas, 0, 0, W, H, 0, base.base, data.night ? nightBackdrop : dayBackdrop);
-        canvas.save(); canvas.clipPath(stage); homeMap.draw(canvas, data.night); canvas.restore();
+        canvas.save(); canvas.clipPath(stage); homeMap.draw(canvas, data.night, locationBox); canvas.restore();
         stroke(canvas, DashboardCamera.LEFT + .5f, DashboardCamera.TOP + .5f, DashboardCamera.RIGHT - .5f,
                 DashboardCamera.BOTTOM - .5f, 18, base.edge, 1);
         header(canvas, glass);
@@ -472,24 +543,7 @@ final class DashboardView extends ViewGroup {
         c.save(); c.translate(mapRight - 18, 121); c.rotate(homeMap.rotation());
         prepare(p.accent, Paint.Style.STROKE, 1.2f, null); c.drawPath(northArrow, paint);
         c.restore();
-        boolean live = homeMap.hasFix();
-        String label, detail;
-        if (live) {
-            label = homeMap.savedRoads() ? "LIVE GPS · SAVED MAP"
-                    : homeMap.inCoverage() ? "LIVE GPS · ADD MAP" : "GPS · OUTSIDE SRI LANKA";
-            detail = homeMap.coordinates();
-        } else if (homeMap.followView()) {
-            label = "NO LIVE GPS";
-            detail = homeMap.savedRoads() ? "Last map view" : "Waiting for GPS";
-        } else {
-            label = homeMap.sampleReady() ? "LOCAL MAP SAMPLE" : "OFFLINE MAP";
-            detail = homeMap.sampleReady() ? "Katubedda, Moratuwa" : "Open Maps to get started";
-        }
-        panel(c, 275, 445, 439, 490, 9, mapSkin.panel, mapSkin.edge);
-        circle(c, 287, 459, 2.3f, live ? DashboardMap.gpsBlue(data.night) : mapSkin.accent);
-        letter(c, label, 296, 462, 8, mono, mapSkin.accent, .5f);
-        float detailSize = live ? 12 : 13;
-        text(c, trim(detail, 146, detailSize, instrument), 285, 479, detailSize, instrument, mapSkin.ink);
+        locationControl(c, mapSkin);
         if (!homeMap.followView() || homeMap.inCoverage()) {
             glassPanel(c, mapRight - 79, 466, mapRight, 490, 7);
             int meters = homeMap.scaleMeters();
@@ -499,6 +553,25 @@ final class DashboardView extends ViewGroup {
         }
         round(c, 275, 494, 457, 507, 4, mapSkin.panel, null);
         text(c, "© OpenStreetMap contributors · ODbL", 279, 504, 8, mono, mapSkin.muted);
+    }
+
+    private void locationControl(Canvas c, ConsolePalette p) {
+        boolean expanded = homeLocation.expanded();
+        float top = locationBox.top, right = locationBox.right, x = LOC_LEFT + 10;
+        float controlRight = expanded ? right - LOC_CLOSE_SIZE : right;
+        panel(c, LOC_LEFT, top, right, LOC_BOTTOM, 9, p.panel, p.edge);
+        circle(c, x + 2, top + 14, 2.3f, homeMap.hasFix() ? DashboardMap.gpsBlue(data.night) : p.accent);
+        letter(c, locationStatus, x + 11, top + 17, 8, mono, p.accent, .5f);
+        icon(c, R.drawable.ic_locate, controlRight - 27, top + (expanded ? 9 : 14), 17, p.accent);
+        float usable = controlRight - x - (expanded ? 8 : 32);
+        float titleSize = expanded ? 15 : homeMap.hasFix() ? 12 : 13;
+        text(c, trim(locationTitle, usable, titleSize, instrument), x, top + (expanded ? 37 : 34), titleSize, instrument, p.ink);
+        if (!expanded) return;
+        float closeX = right - LOC_CLOSE_SIZE / 2f, closeY = top + LOC_CLOSE_SIZE / 2f;
+        line(c, closeX - 4, closeY - 4, closeX + 4, closeY + 4, 1.5f, p.muted);
+        line(c, closeX - 4, closeY + 4, closeX + 4, closeY - 4, 1.5f, p.muted);
+        text(c, trim(locationHint, usable, 11, basic), x, top + 54, 11, basic, p.muted);
+        text(c, locationNumbers, x, top + 73, 11, mono, p.ink);
     }
 
     private void widgets(Canvas c, ConsolePalette p) {

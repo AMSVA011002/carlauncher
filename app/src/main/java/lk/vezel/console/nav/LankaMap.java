@@ -58,6 +58,12 @@ public final class LankaMap {
         }
     }
 
+    /** Nearby labels from the saved map, not a verified street address. */
+    public static final class Nearby {
+        public final String road, locality;
+        private Nearby(String road, String locality) { this.road = road; this.locality = locality; }
+    }
+
     static final class Snap {
         final int edge, directions;
         final Point point;
@@ -277,6 +283,27 @@ public final class LankaMap {
             }
         });
         return best[0];
+    }
+
+    /** Describe a fix using local data only. Do not substitute a snapped point or house number. */
+    public Nearby nearby(Point point) {
+        if (point == null || !point.covered()) return new Nearby("", "");
+        Snap road = snap(point, 55, -1, SnapPurpose.START);
+        float closest = 3_000;
+        int radius = (int) Math.ceil(closest / (LankaRegion.METERS_PER_UNIT * LankaRegion.LONGITUDE_SCALE));
+        String locality = "";
+        for (int i = 0; i < settlements.length; i++) {
+            if ((i & 255) == 0 && Thread.currentThread().isInterrupted()) break;
+            Place place = settlements[i];
+            if (Math.abs(place.point.lat - point.lat) > radius || Math.abs(place.point.lon - point.lon) > radius) continue;
+            float meters = LankaRegion.meters(point, place.point);
+            // Settlement labels are center points, not administrative boundaries.
+            if (meters < closest && meters <= (place.rank <= 1 ? 3_000 : 1_500) && !place.title.trim().isEmpty()) {
+                closest = meters;
+                locality = place.title;
+            }
+        }
+        return new Nearby(road == null ? "" : roadName(road.edge), locality);
     }
 
     /** Edge-based restrictions. In particular, a same-way no-U-turn is not a ban on continuing straight. */
