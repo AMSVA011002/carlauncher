@@ -14,6 +14,9 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.location.Location;
 import android.location.LocationManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -24,6 +27,7 @@ import android.provider.Settings;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.text.util.Linkify;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -37,14 +41,15 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import lk.vezel.console.nav.LankaGuidance;
@@ -61,7 +66,8 @@ import lk.vezel.console.nav.LankaRouter.Step;
 /** Internal GPS navigation; leaving this screen never closes or controls media apps. */
 public final class LankaNavigationActivity extends Activity {
     private static final int GPS = 85, PICK_MAP = 86;
-    private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
+    private static final String ONLINE_LAYER = "nav_openfreemap";
+    static final String FIND_DESTINATION = "lk.vezel.console.FIND_DESTINATION";
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<TextView> copy = new ArrayList<>(), subdued = new ArrayList<>();
     private final List<Button> controls = new ArrayList<>();
@@ -71,12 +77,16 @@ public final class LankaNavigationActivity extends Activity {
         @Override public void run() { if (started) { refreshFix(); main.postDelayed(this, 1000); } }
     };
     private final BroadcastReceiver locationState = new BroadcastReceiver() {
-        @Override public void onReceive(Context context, Intent intent) { if (started) tracking.refresh(); }
+        @Override public void onReceive(Context context, Intent intent) {
+            if (!started) return;
+            tracking.refresh(); updateBasemap();
+        }
     };
 
     private DriveTracking tracking;
     private HeadlightSync lights;
     private LankaMapFiles files;
+    private ConnectivityManager connection;
     private LankaMap data;
     private Uri pendingImport;
     private Route route;
@@ -85,6 +95,7 @@ public final class LankaNavigationActivity extends Activity {
     private Fix gpsFix;
     private LankaGuidance navigation;
     private boolean started, listening, destroyed, loading, installing, routing, guiding, follow, outside;
+    private boolean onlineLayer, onlineAvailable, findOnEntry;
     private long reroutedAt = -30_000;
     private int fileJob, routeJob, placeJob;
     private Future<?> fileWork, routeWork, placeWork;
@@ -94,13 +105,16 @@ public final class LankaNavigationActivity extends Activity {
     private LankaMapView map;
     private LinearLayout page, sidebar, guidance;
     private ScrollView sidebarScroll;
-    private TextView brand, status, kicker, title, description, arrow, metric, then, note, attribution;
-    private Button dataButton, search, origin, primary, secondary, locate, overview;
+    private TextView brand, status, kicker, title, description, arrow, metric, then, note, attribution, layerBadge;
+    private Button dataButton, search, origin, primary, secondary, locate, overview, layerButton;
     private ProgressBar bar;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         files = new LankaMapFiles(this);
+        findOnEntry = saved == null && getIntent() != null && getIntent().getBooleanExtra(FIND_DESTINATION, false);
+        connection = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        onlineLayer = getPreferences(MODE_PRIVATE).getBoolean(ONLINE_LAYER, false);
         tracking = DriveTracking.get(this);
         lights = HeadlightSync.get(this);
         createUi(); theme();
@@ -159,15 +173,22 @@ public final class LankaNavigationActivity extends Activity {
                 else toast("Choose a destination inside Sri Lanka.");
             }
             @Override public void moved() { follow = false; }
+            @Override public void basemapChanged() { basemapLabel(); }
         });
         mapFrame.addView(map, new FrameLayout.LayoutParams(-1, -1));
+        layerBadge = text("Saved map", 10, true);
+        layerBadge.setMaxLines(1); layerBadge.setEllipsize(TextUtils.TruncateAt.END);
+        layerBadge.setMaxWidth(dp(195)); layerBadge.setPadding(dp(8), dp(6), dp(8), dp(6));
+        FrameLayout.LayoutParams legend = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+        legend.topMargin = dp(7); legend.leftMargin = dp(7); mapFrame.addView(layerBadge, legend);
         LinearLayout tools = column();
         Button zoomIn = control("+", () -> map.zoom(1.65)); zoomIn.setContentDescription("Zoom in");
         Button zoomOut = control("−", () -> map.zoom(1 / 1.65)); zoomOut.setContentDescription("Zoom out");
         locate = control("GPS", this::locate); locate.setContentDescription("Recenter on your GPS location");
         overview = control("View", () -> { follow = false; if (route != null) map.fit(route); else map.island(); });
         overview.setContentDescription("Show the whole route or island");
-        for (Button b : new Button[]{zoomIn, zoomOut, locate, overview}) {
+        layerButton = control("Layer", this::chooseBasemap); layerButton.setContentDescription("Choose map layer");
+        for (Button b : new Button[]{zoomIn, zoomOut, locate, overview, layerButton}) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(50), dp(44)); lp.bottomMargin = dp(4); tools.addView(b, lp);
         }
         FrameLayout.LayoutParams actions = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
@@ -175,9 +196,9 @@ public final class LankaNavigationActivity extends Activity {
         LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(0, -1, 1); m.leftMargin = dp(8); body.addView(mapFrame, m);
         attribution = quiet("© OpenStreetMap contributors · ODbL    /    Geofabrik extract", 10);
         attribution.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        attribution.setPadding(0, 0, dp(4), 0);
+        attribution.setPadding(0, dp(3), dp(4), dp(3)); attribution.setMinHeight(dp(22));
         attribution.setOnClickListener(v -> credits()); attribution.setFocusable(true);
-        add(page, attribution, -1, dp(22), 0);
+        add(page, attribution, -1, -2, 0);
     }
 
     @Override protected void onStart() {
@@ -195,7 +216,7 @@ public final class LankaNavigationActivity extends Activity {
     }
     @Override protected void onResume() { super.onResume(); ConsoleWindow.immersive(this); tracking.refresh(); }
     @Override protected void onStop() {
-        started = false; main.removeCallbacks(pulse); tracking.unobserve(gpsObserver); lights.unwatch(themed);
+        started = false; updateBasemap(); main.removeCallbacks(pulse); tracking.unobserve(gpsObserver); lights.unwatch(themed);
         if (listening) { unregisterReceiver(locationState); listening = false; }
         keepScreen(); super.onStop();
     }
@@ -208,12 +229,21 @@ public final class LankaNavigationActivity extends Activity {
         super.onDestroy();
     }
     @Override public void onConfigurationChanged(Configuration config) { super.onConfigurationChanged(config); theme(); }
-    @Override public void onWindowFocusChanged(boolean focused) { super.onWindowFocusChanged(focused); if (focused) ConsoleWindow.immersive(this); }
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) { ConsoleWindow.immersive(this); findIfReady(); }
+    }
+
+    private void findIfReady() {
+        if (!findOnEntry || loading || installing || !started || !hasWindowFocus() || isFinishing()) return;
+        findOnEntry = false;
+        if (data != null) search(false);
+    }
 
     private void readInstalled() {
         loading = true; stage = "Opening the Sri Lanka map"; render();
         int ticket = ++fileJob;
-        fileWork = WORK.submit(() -> {
+        fileWork = LankaMapFiles.WORK.submit(() -> {
             try { publishMap(ticket, files.open()); }
             catch (IOException | RuntimeException e) { mapFailed(ticket, "The saved map could not be opened. Download or import it again."); }
             catch (OutOfMemoryError e) { mapFailed(ticket, "Not enough memory to open the map. Restart the unit and try again."); }
@@ -224,7 +254,7 @@ public final class LankaNavigationActivity extends Activity {
         clearRoute(); installing = true; notice = ""; stage = local == null ? "Connecting to Geofabrik" : "Reading map file"; progress = -1;
         int ticket = ++fileJob;
         render();
-        fileWork = WORK.submit(() -> {
+        fileWork = LankaMapFiles.WORK.submit(() -> {
             try {
                 long[] last = {0};
                 LankaMap loaded = files.install(local, (step, done, total) -> {
@@ -251,8 +281,13 @@ public final class LankaNavigationActivity extends Activity {
             if (destroyed || ticket != fileJob) return;
             data = loaded; loading = installing = false; notice = "";
             map.map(data);
+            if (loaded == null) {
+                clearRoute(); start = destination = null;
+                map.pins(null, null); map.island();
+            }
             render();
             importPending();
+            findIfReady();
         });
     }
     private void mapFailed(int ticket, String warning) {
@@ -260,6 +295,7 @@ public final class LankaNavigationActivity extends Activity {
             if (destroyed || ticket != fileJob) return;
             loading = installing = false; notice = warning; render();
             importPending();
+            findIfReady();
         });
     }
     private void cancelInstall() {
@@ -295,26 +331,105 @@ public final class LankaNavigationActivity extends Activity {
                 : String.format(Locale.ROOT, "Installed • %.1f MB%s", files.bytes() / 1e6, data.timestamp > 0
                 ? "\nOSM snapshot: " + DateFormat.getDateInstance().format(new Date(data.timestamp * 1000L)) : "")
                 + (data.enhancedIndex ? "" : "\nUpdate for expanded search");
-        new AlertDialog.Builder(this).setTitle("Offline map · Sri Lanka\n" + state)
-                .setItems(data == null && !files.installed() ? new String[]{"Download Sri Lanka", "Import .osm.pbf", "Map credits"}
-                                : new String[]{"Download / update Sri Lanka", "Import .osm.pbf", "Map credits", "Remove map"},
-                        (d, item) -> { if (item == 0) askDownload(); else if (item == 1) chooseFile(); else if (item == 2) credits(); else confirmRemove(); })
-                .setNegativeButton("Close", null).show();
+        List<String> entries = new ArrayList<>();
+        boolean installed = data != null || files.installed();
+        entries.add(installed ? "Download / update Sri Lanka" : "Download Sri Lanka");
+        entries.add("Import .osm.pbf");
+        boolean ready = data != null;
+        if (ready) entries.add("Map layer · " + layerChoice());
+        int creditsItem = entries.size();
+        entries.add("Map credits");
+        if (installed) entries.add("Remove map");
+        new AlertDialog.Builder(this).setTitle("Map data · Sri Lanka\n" + state)
+                .setItems(entries.toArray(new String[0]), (d, item) -> {
+                    if (item == 0) askDownload();
+                    else if (item == 1) chooseFile();
+                    else if (item == creditsItem) credits();
+                    else if (ready && item == 2) chooseBasemap();
+                    else confirmRemove();
+                }).setNegativeButton("Close", null).show();
     }
     private void confirmRemove() {
         new AlertDialog.Builder(this).setTitle("Remove Sri Lanka offline map?")
                 .setMessage("This only removes map data. Your dashboard settings and trip totals stay on the head unit.")
-                .setNegativeButton("Keep map", null).setPositiveButton("Remove", (d, w) -> {
-                    try {
-                        files.remove(); clearRoute(); start = destination = null; data = null;
-                        map.map(null); map.pins(null, null); map.island(); notice = ""; render();
-                    } catch (IOException unavailable) { toast("Could not remove the saved map."); }
-                }).show();
+                .setNegativeButton("Keep map", null).setPositiveButton("Remove", (d, w) -> removeInstalled()).show();
     }
+    private void removeInstalled() {
+        if (loading || installing || guiding) return;
+        // Ignore search results from the index we're about to remove.
+        ++placeJob;
+        if (placeWork != null) placeWork.cancel(true);
+        loading = true; stage = "Removing the saved map"; progress = -1;
+        int ticket = ++fileJob;
+        render();
+        fileWork = LankaMapFiles.WORK.submit(() -> {
+            try { files.remove(); publishMap(ticket, null); }
+            catch (IOException | RuntimeException e) { mapFailed(ticket, "Could not remove the saved map."); }
+        });
+    }
+    private String layerChoice() { return onlineLayer ? "OpenFreeMap" : "Saved map"; }
+
+    private void chooseBasemap() {
+        if (data == null || installing || loading || guiding || routing) return;
+        new AlertDialog.Builder(this).setTitle("Map layer · " + layerChoice())
+                .setMessage("Saved map works without internet. OpenFreeMap adds online roads, parks, water and buildings using adapted Liberty and Dark styles. It receives the tile coordinates of your view, including when the map follows GPS. Search, routes and guidance still use your saved map. No live traffic.")
+                .setNeutralButton("Saved map", (d, w) -> selectBasemap(false))
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("OpenFreeMap", (d, w) -> selectBasemap(true)).show();
+    }
+
+    private void selectBasemap(boolean online) {
+        onlineLayer = online;
+        getPreferences(MODE_PRIVATE).edit().putBoolean(ONLINE_LAYER, online).apply();
+        if (online && map.basemapState() == OpenFreeMapLayer.State.UNAVAILABLE) map.onlineDetail(false);
+        updateBasemap();
+    }
+
+    private boolean canLoadTiles() {
+        try {
+            if (connection == null) return false;
+            Network network = connection.getActiveNetwork();
+            NetworkCapabilities capabilities = network == null ? null : connection.getNetworkCapabilities(network);
+            return capabilities != null && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        } catch (RuntimeException unavailable) { return false; }
+    }
+
+    private void updateBasemap() {
+        boolean ready = data != null && !loading && !installing;
+        onlineAvailable = onlineLayer && ready && started && tracking.interactive() && canLoadTiles();
+        map.onlineDetail(onlineAvailable);
+        visible(layerButton, ready); layerButton.setEnabled(!guiding && !routing);
+        visible(layerBadge, ready);
+        basemapLabel();
+    }
+
+    private void basemapLabel() {
+        OpenFreeMapLayer.State state = map.basemapState();
+        text(layerBadge, state == OpenFreeMapLayer.State.ONLINE ? "OpenFreeMap · Online"
+                : state == OpenFreeMapLayer.State.LOADING ? "Saved map · Loading detail"
+                : state == OpenFreeMapLayer.State.UNAVAILABLE ? "Saved map · Detail unavailable"
+                : onlineLayer && !onlineAvailable ? "Saved map · Offline" : "Saved map");
+        text(attribution, state == OpenFreeMapLayer.State.ONLINE
+                ? "© OpenMapTiles · © OpenStreetMap contributors · ODbL"
+                : "© OpenStreetMap contributors · ODbL    /    Geofabrik extract");
+    }
+
     private void credits() {
-        new AlertDialog.Builder(this).setTitle("OpenStreetMap · Sri Lanka")
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Map credits · Sri Lanka")
                 .setMessage("Map data © OpenStreetMap contributors, Open Database License 1.0: https://www.openstreetmap.org/copyright\n\nCountry extract: " + SOURCE_PAGE
-                        + "\n\nThe overview coastline is from Natural Earth (public domain). Routes are estimates and do not include live traffic or recent closures. Always follow road signs and restrictions.")
+                        + "\n\nOnline tiles: OpenFreeMap, © OpenMapTiles: https://openmaptiles.org/"
+                        + "\nLiberty and Dark styles adapted from https://github.com/hyperknot/openfreemap-styles"
+                        + "\n\nThe saved map overview coastline is from Natural Earth (public domain). Routes use your saved pack, with no live traffic or recent closures. Follow road signs and restrictions.")
+                .setNeutralButton("Style licenses", (d, w) -> styleNotices()).setPositiveButton("Done", null).show();
+        TextView message = dialog.findViewById(android.R.id.message);
+        if (message != null) Linkify.addLinks(message, Linkify.WEB_URLS);
+    }
+    private void styleNotices() {
+        StringBuilder content = new StringBuilder();
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(getAssets().open("navigation/openfreemap-notices.txt"), StandardCharsets.UTF_8))) {
+            for (String line; (line = in.readLine()) != null;) content.append(line).append('\n');
+        } catch (IOException unavailable) { toast("Could not read the bundled style notices."); return; }
+        new AlertDialog.Builder(this).setTitle("OpenFreeMap style licenses").setMessage(content)
                 .setPositiveButton("Done", null).show();
     }
     private static final String SOURCE_PAGE = "https://download.geofabrik.de/asia/sri-lanka.html";
@@ -356,7 +471,7 @@ public final class LankaNavigationActivity extends Activity {
         Point near = gpsFix != null && gpsFix.usable(SystemClock.elapsedRealtime()) ? gpsFix.point : start == null ? null : start.point;
         int ticket = ++placeJob;
         if (placeWork != null) placeWork.cancel(true);
-        placeWork = WORK.submit(() -> {
+        placeWork = LankaMapFiles.WORK.submit(() -> {
             List<Place> found = source.search(query, near);
             main.post(() -> {
                 if (destroyed || !started || placeJob != ticket || data != source || guiding || installing) return;
@@ -454,7 +569,7 @@ public final class LankaNavigationActivity extends Activity {
         Place to = destination;
         LankaMap source = data;
         routing = true; notice = ""; int ticket = ++routeJob; render();
-        routeWork = WORK.submit(() -> {
+        routeWork = LankaMapFiles.WORK.submit(() -> {
             try {
                 Route result = liveStart ? LankaRouter.routeFromGps(source, fix, to, now) : LankaRouter.routeToPlace(source, from, to);
                 main.post(() -> {
@@ -497,7 +612,7 @@ public final class LankaNavigationActivity extends Activity {
         if (route == null) return;
         ArrayList<String> options = new ArrayList<>();
         for (Step step : route.steps) options.add(distance(step.at) + "  ·  " + step.icon + "  " + step.instruction);
-        new AlertDialog.Builder(this).setTitle("Offline route · " + distance(route.meters)).setItems(options.toArray(new String[0]), null)
+        new AlertDialog.Builder(this).setTitle("Shortest offline route · " + distance(route.meters)).setItems(options.toArray(new String[0]), null)
                 .setPositiveButton("Close", null).show();
     }
 
@@ -521,7 +636,8 @@ public final class LankaNavigationActivity extends Activity {
         State state = navigation == null ? State.WAITING : navigation.state();
         boolean arrived = state == State.ARRIVED;
         String followup = "";
-        text(status, busy ? "PREPARING" : ready ? "●  OFFLINE · LK" : "LK  /  MAP SETUP");
+        text(status, busy ? "PREPARING" : ready ? "●  OFFLINE ROUTES" : "LK  /  MAP SETUP");
+        updateBasemap();
         visible(search, ready && !busy && !guiding && destination != null);
         visible(description, !guiding);
         visible(origin, ready && !busy && !guiding && route == null);
@@ -545,7 +661,8 @@ public final class LankaNavigationActivity extends Activity {
             text(primary, "Download Sri Lanka"); text(secondary, "Import .osm.pbf");
             text(note, notice.isEmpty() ? "About 140 MB to download · Wi-Fi recommended. Set up while parked." : notice);
         } else {
-            text(kicker, guiding ? arrived ? "DESTINATION / NEARBY" : "LIVE / GUIDANCE" : destination == null ? "ROUTE PLANNER" : "DESTINATION");
+            text(kicker, guiding ? arrived ? "DESTINATION / NEARBY" : "OFFLINE / GPS GUIDANCE"
+                    : route != null ? "SHORTEST OFFLINE ROUTE" : destination == null ? "ROUTE PLANNER" : "DESTINATION");
             text(title, destination == null ? "Where to?" : destination.title);
             text(description, destination == null ? "Find a mapped place or address, or tap a road."
                     : (destination.locality.isEmpty() ? "" : destination.locality + "\n") + "To: " + coordinates(destination.point));
@@ -559,7 +676,7 @@ public final class LankaNavigationActivity extends Activity {
             else if (gpsFix == null) gps = "Waiting for a fresh GPS fix";
             else if (!gpsFix.usable(SystemClock.elapsedRealtime())) gps = guiding ? "Weak GPS signal · guidance paused" : "Waiting for a more precise GPS fix";
             else gps = "GPS ready";
-            if (routing) { text(arrow, "↻"); text(metric, guiding ? "Recalculating offline…" : "Finding roads offline…"); }
+            if (routing) { text(arrow, "↻"); text(metric, guiding ? "Recalculating offline…" : "Finding shortest route…"); }
             else if (route != null) {
                 if (guiding) {
                     float traveled = navigation.traveled();
@@ -596,6 +713,7 @@ public final class LankaNavigationActivity extends Activity {
         sidebar.setBackground(box(palette.panel, palette.edge, 11));
         guidance.setBackground(box(palette.goodBg, palette.goodEdge, 8));
         status.setBackground(box(palette.goodBg, palette.goodEdge, 6));
+        layerBadge.setBackground(box(palette.panel, palette.edge, 6));
         for (TextView t : copy) t.setTextColor(palette.ink);
         for (TextView t : subdued) t.setTextColor(palette.muted);
         brand.setTextColor(palette.accent); kicker.setTextColor(palette.accent); status.setTextColor(palette.good); arrow.setTextColor(palette.good);

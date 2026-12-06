@@ -66,6 +66,7 @@ final class ConsolePanels {
     void settings() {
         Shell s = shell("VEZEL DRIVE CONSOLE", "Drive settings", true);
         note(s.body, "Set up your home screen and shortcuts while parked.");
+        button(s.body, "Widgets  ·  Choose your dashboard cards", true, this::widgets);
         button(s.body, "Dashboard appearance  ·  Speed & registration", true, this::dashboardAppearance);
         button(s.body, "Headlight sync  ·  Factory dimmer", true, this::headlightSync);
         section(s.body, "Dashboard colors");
@@ -108,13 +109,141 @@ final class ConsolePanels {
         show(s);
     }
 
+    void widgets() {
+        Shell s = shell("DASHBOARD / PERSONALIZE", "Widgets", true);
+        note(s.body, "Show up to " + DashboardWidget.CAPACITY + " cards on Home. Changes save automatically.");
+        TextView count = text("", 11, palette.accent, true);
+        count.setTypeface(Typeface.MONOSPACE);
+        count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        s.body.addView(count, withMargin(10, -2));
+        button(s.body, "+  Add app", true, this::widgetAppPicker);
+        WidgetSelection initial = activity.widgetSelection();
+        if (!initial.apps.isEmpty()) {
+            section(s.body, "Pinned apps");
+            for (String pkg : initial.apps) pinnedAppRow(s.body, pkg);
+            section(s.body, "Built-in widgets");
+        }
+        DashboardWidget[] items = DashboardWidget.values();
+        Switch[] switches = new Switch[items.length];
+        boolean[] updating = {false};
+        Runnable refresh = () -> {
+            WidgetSelection shown = activity.widgetSelection();
+            updating[0] = true;
+            count.setText(shown.size() + " / " + DashboardWidget.CAPACITY + " ON HOME");
+            for (DashboardWidget item : items) {
+                Switch control = switches[item.ordinal()];
+                boolean selected = item.visible(shown.builtIns), enabled = selected || !shown.full();
+                control.setChecked(selected);
+                control.setEnabled(enabled);
+                control.setAlpha(enabled ? 1f : .65f);
+            }
+            updating[0] = false;
+        };
+        for (DashboardWidget item : items) {
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setBackground(box(palette.inset, palette.edge, 9));
+            row.setPadding(dp(11), 0, dp(11), dp(8));
+            Switch control = toggle(row, item.label, item.visible(initial.builtIns), checked -> {
+                if (updating[0]) return;
+                activity.setWidgets(activity.widgetSelection().choose(item, checked));
+                refresh.run();
+            });
+            switches[item.ordinal()] = control;
+            TextView description = text(item.detail, 11, palette.muted, false);
+            row.addView(description, matchWrap());
+            s.body.addView(row, withMargin(6, -2));
+        }
+        button(s.body, "Restore default widgets", false, () -> {
+            activity.setWidgets(WidgetSelection.DEFAULT);
+            if (initial.apps.isEmpty()) refresh.run(); else widgets();
+        });
+        button(s.body, "Back to drive settings", false, this::settings);
+        refresh.run();
+        show(s);
+    }
+
+    private void pinnedAppRow(LinearLayout body, String pkg) {
+        AppShortcuts.Entry entry = activity.widgetEntry(pkg);
+        String name = entry == null ? pkg : entry.name;
+        LinearLayout row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(55));
+        row.setPadding(dp(9), dp(5), dp(7), dp(5));
+        row.setBackground(box(palette.selected, palette.selectedEdge, 9));
+        ImageView icon = new ImageView(activity);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        Drawable drawable = entry == null ? null : entry.icon(activity.getPackageManager());
+        if (drawable != null) icon.setImageDrawable(drawable);
+        else { icon.setImageResource(R.drawable.ic_apps); icon.setColorFilter(palette.accent); }
+        row.addView(icon, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        LinearLayout copy = new LinearLayout(activity);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        TextView label = text(name, 14, palette.ink, true);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        copy.addView(label, matchWrap());
+        copy.addView(text(entry == null ? "App unavailable" : "App shortcut", 10, palette.muted, false), matchWrap());
+        LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(0, -2, 1);
+        space.setMargins(dp(9), 0, dp(8), 0);
+        row.addView(copy, space);
+        Button remove = control("Remove", false);
+        remove.setContentDescription("Remove " + name + " widget");
+        remove.setOnClickListener(v -> {
+            activity.setWidgets(activity.widgetSelection().unpin(pkg));
+            widgets();
+        });
+        row.addView(remove, new LinearLayout.LayoutParams(-2, dp(44)));
+        body.addView(row, withMargin(6, -2));
+    }
+
+    private void widgetAppPicker() {
+        Shell s = shell("WIDGETS / INSTALLED APPS", "Add app", false);
+        note(s.body, activity.widgetSelection().full()
+                ? "Pick an app, then choose which Home card it replaces."
+                : "Pick an app to add a shortcut card to Home.");
+        List<AppShortcuts.Entry> available = activity.apps.list();
+        List<String> pinned = activity.widgetSelection().apps;
+        List<AppShortcuts.Entry> choices = new ArrayList<>();
+        for (AppShortcuts.Entry entry : available) if (!pinned.contains(entry.pkg)) choices.add(entry);
+        appPickerList(s, choices, false, available.isEmpty() ? "No launchable apps found" : "All available apps are already on Home", app -> {
+            if (activity.widgetSelection().full()) replaceWidget(app);
+            else saveWidgetApp(activity.widgetSelection().pin(app.pkg));
+        });
+        button(s.body, "Back to widgets", false, this::widgets);
+        show(s);
+    }
+
+    private void replaceWidget(AppShortcuts.Entry app) {
+        Shell s = shell("WIDGETS / HOME IS FULL", "Replace a widget", true);
+        note(s.body, "Choose a card to remove to make room for " + app.name + ".");
+        WidgetSelection current = activity.widgetSelection();
+        for (DashboardWidget item : DashboardWidget.values()) {
+            if (item.visible(current.builtIns)) button(s.body, "Replace " + item.label, false,
+                    () -> saveWidgetApp(activity.widgetSelection().replace(item, app.pkg)));
+        }
+        for (String pkg : current.apps) {
+            AppShortcuts.Entry previous = activity.widgetEntry(pkg);
+            button(s.body, "Replace " + (previous == null ? pkg : previous.name), false,
+                    () -> saveWidgetApp(activity.widgetSelection().replace(pkg, app.pkg)));
+        }
+        button(s.body, "Back to apps", false, this::widgetAppPicker);
+        show(s);
+    }
+
+    private void saveWidgetApp(WidgetSelection selection) {
+        activity.setWidgets(selection);
+        widgets();
+    }
+
     private void dashboardAppearance() {
         Shell s = shell("PHOTO EDITION", "Dashboard appearance", true);
         section(s.body, "Speed display");
         choices(s.body, new String[]{"Large number", "Metallic dial"}, activity.dialGauge() ? 1 : 0,
                 index -> activity.setDialGauge(index == 1));
         section(s.body, "Registration label");
-        note(s.body, "Your registration appears beside the Wine Red swatch. It is not drawn over the photograph. Leave it blank to hide it.");
+        note(s.body, "Your registration appears below the vehicle photo. It is not drawn over the photograph. Leave it blank to hide it.");
         EditText entry = field("Optional registration, e.g. WP ABC 0123", activity.registration());
         entry.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32)});
         entry.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -190,11 +319,24 @@ final class ConsolePanels {
         show(s);
     }
 
-    private void confirmReset() {
+    void trips() {
+        Shell s = shell("VEZEL / DRIVE LOG", "This trip", true);
+        String[] values = activity.tripDetails();
+        section(s.body, "Distance  ·  " + values[0]);
+        section(s.body, "Drive time  ·  " + values[1]);
+        section(s.body, "Moving average  ·  " + values[2]);
+        note(s.body, "These totals use your existing GPS trip tracker. A reset clears distance and moving time, not the saved map.");
+        button(s.body, "Reset this trip", false, () -> confirmReset(this::trips));
+        show(s);
+    }
+
+    private void confirmReset() { confirmReset(this::settings); }
+
+    private void confirmReset(Runnable keepTrip) {
         Shell s = shell("DRIVE LOG", "Reset trip?", true);
         note(s.body, "Both trip distance and moving time will be set to zero.");
         button(s.body, "Reset trip", true, () -> { activity.resetTrip(); dismiss(); });
-        button(s.body, "Keep trip", false, this::settings);
+        button(s.body, "Keep trip", false, keepTrip);
         show(s);
     }
 
@@ -345,16 +487,33 @@ final class ConsolePanels {
     private void picker(String title, String assignment, boolean bluetooth, boolean launchAfterPick) {
         Shell s = shell("ANDROID SHORTCUT", title, false);
         if (bluetooth) note(s.body, "Choose the head unit’s Bluetooth Audio app. If music is a tab in its Bluetooth app, choose that app.");
+        List<AppShortcuts.Entry> all = bluetooth ? activity.apps.bluetoothChoices() : activity.apps.list();
+        appPickerList(s, all, bluetooth, "No launchable apps found", entry -> {
+            dismiss();
+            String target = bluetooth ? entry.component.flattenToString() : entry.pkg;
+            activity.prefs.edit().putString(assignment, target).apply();
+            if (launchAfterPick && !activity.apps.launchBluetooth(target)) activity.toast("This Bluetooth app could not be opened.");
+            else if (!launchAfterPick) activity.toast(entry.name + " shortcut saved.");
+        });
+        button(s.body, bluetooth ? "Use automatic detection" : "Clear shortcut assignment", false, () -> {
+            activity.prefs.edit().remove(assignment).apply(); dismiss();
+            activity.toast(bluetooth ? "BT Audio set to auto-detect." : "Shortcut assignment cleared.");
+        });
+        show(s);
+    }
+
+    private interface AppPicked { void picked(AppShortcuts.Entry entry); }
+
+    private void appPickerList(Shell s, List<AppShortcuts.Entry> all, boolean bluetooth, String noApps, AppPicked pick) {
         EditText search = field("Find an installed app", "");
         s.body.addView(search, withMargin(13, dp(43)));
-        List<AppShortcuts.Entry> all = bluetooth ? activity.apps.bluetoothChoices() : activity.apps.list();
         ListView list = new ListView(activity);
         list.setDivider(new ColorDrawable(palette.edge));
         list.setDividerHeight(dp(1));
         list.setSelector(new ColorDrawable(0x2aeda66f));
         list.setCacheColorHint(Color.TRANSPARENT);
         AppList items = new AppList(all, bluetooth);
-        TextView empty = text(all.isEmpty() ? "No launchable apps found" : "No matching apps", 14, palette.muted, false);
+        TextView empty = text(all.isEmpty() ? noApps : "No matching apps", 14, palette.muted, false);
         empty.setPadding(0, dp(16), 0, 0);
         list.setEmptyView(empty);
         list.setAdapter(items);
@@ -367,19 +526,7 @@ final class ConsolePanels {
             @Override public void onTextChanged(CharSequence st, int start, int before, int count) { items.filter(st.toString()); }
             @Override public void afterTextChanged(Editable editable) {}
         });
-        list.setOnItemClickListener((parent, view, position, id) -> {
-            AppShortcuts.Entry entry = items.getItem(position);
-            dismiss();
-            String target = bluetooth ? entry.component.flattenToString() : entry.pkg;
-            activity.prefs.edit().putString(assignment, target).apply();
-            if (launchAfterPick && !activity.apps.launchBluetooth(target)) activity.toast("This Bluetooth app could not be opened.");
-            else if (!launchAfterPick) activity.toast(entry.name + " shortcut saved.");
-        });
-        button(s.body, bluetooth ? "Use automatic detection" : "Clear shortcut assignment", false, () -> {
-            activity.prefs.edit().remove(assignment).apply(); dismiss();
-            activity.toast(bluetooth ? "BT Audio set to auto-detect." : "Shortcut assignment cleared.");
-        });
-        show(s);
+        list.setOnItemClickListener((parent, view, position, id) -> pick.picked(items.getItem(position)));
     }
 
     private final class AppList extends BaseAdapter {
@@ -576,7 +723,7 @@ final class ConsolePanels {
         body.addView(row, withMargin(6, -2));
     }
 
-    private void toggle(LinearLayout body, String value, boolean selected, Checked change) {
+    private Switch toggle(LinearLayout body, String value, boolean selected, Checked change) {
         Switch switchView = new Switch(activity);
         switchView.setText(value);
         switchView.setTextColor(palette.ink);
@@ -589,6 +736,7 @@ final class ConsolePanels {
         switchView.setChecked(selected);
         switchView.setOnCheckedChangeListener((button, checked) -> change.changed(checked));
         body.addView(switchView, withMargin(5, -2));
+        return switchView;
     }
 
     private EditText field(String hint, String value) {

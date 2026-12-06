@@ -31,9 +31,10 @@ public final class NavigationAccuracyTest {
         LankaMap map = LankaMap.open(pack);
         search(map);
         positionAndReroute(map);
+        shortestCarRoute(map);
         maneuvers(map);
         compatibility(dir, pack);
-        System.out.println("Expanded multilingual search, legacy packs, bearing-aware snap, GPS replay, expressway access and maneuver tests passed.");
+        System.out.println("Expanded multilingual search, legacy packs, bearing-aware snap, GPS replay, shortest car routes, expressway access and maneuver tests passed.");
     }
 
     private static void search(LankaMap map) {
@@ -136,6 +137,19 @@ public final class NavigationAccuracyTest {
         update(noJump, first, 1000, 5, 12, 90);
         update(noJump, p(7.32, 80.3031), 2000, 5, 12, 90);
         check(loopback.meters > 600 && noJump.state() == State.ON_ROUTE && noJump.traveled() < 20, "don't jump to an adjacent return leg or arrive early");
+    }
+
+    private static void shortestCarRoute(LankaMap map) throws IOException {
+        Point west = p(7.55, 80.598), east = p(7.55, 80.612);
+        Route shortRoute = LankaRouter.route(map, west, east);
+        Route back = LankaRouter.route(map, east, west);
+        check(shortRoute.meters > 1500 && shortRoute.meters < 1600, "minimize road distance, not driving time");
+        check(shortRoute.steps.stream().anyMatch(s -> s.instruction.contains("Village Road")), "take the shorter mapped road");
+        check(back.meters > shortRoute.meters + 450, "shortest route cannot drive against a one-way");
+        check(back.steps.stream().anyMatch(s -> s.instruction.contains("High Road Bypass")), "take the longer legal bypass in reverse");
+        check(back.seconds > 0 && shortRoute.seconds > back.seconds + 100, "estimate each route's travel time separately");
+        Route gps = live(map, fix(west, 1000, 5, 10, 90), east);
+        check(Math.abs(gps.meters - shortRoute.meters) < 1, "live GPS and reroutes use the same offline distance cost");
     }
 
     private static void maneuvers(LankaMap map) throws IOException {

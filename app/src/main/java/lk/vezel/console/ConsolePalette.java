@@ -13,10 +13,25 @@ final class ConsolePalette {
             0xffabd6be, 0xff1c2c26, 0xff456256,
             0xffffc08b, 0xff452623, 0xff9b5d47);
 
+    // Home only: let at least a third of the Day backdrop and 42% of Night through.
+    static final int GLASS_DAY_TOP = 0xa0080a10, GLASS_DAY_BOTTOM = 0xaa12141b, GLASS_DAY_RIM = 0x66f0f2f9;
+    static final int GLASS_NIGHT_TOP = 0x8fceddf2, GLASS_NIGHT_BOTTOM = 0x93ceddf2, GLASS_NIGHT_RIM = 0x66ceddf2;
+    private static final ConsolePalette GLASS_DAY = new ConsolePalette(
+            DAY.base, 0x2813161c, 0x3811141a, 0x3beef1ff, 0xfffff7f0, 0xfff2e9e5,
+            0xffffe3c8, 0x30583126, 0x76ffc89f, 0xffffe0c7,
+            0xffb9edcf, 0xbc173b34, 0x7094d3b9,
+            0xffffd2b4, 0xff4e2724, 0xffd77964);
+    private static final ConsolePalette GLASS_NIGHT = new ConsolePalette(
+            NIGHT.base, 0x28ceddf2, 0x38ceddf2, 0x6718263b, 0xff080f1b, 0xff101726,
+            0xff06172f, 0x50e3ecfc, 0x7a152b46, 0xff0a1c36,
+            0xff123427, 0xb0cbe7dc, 0x7a234c3c,
+            0xff581b23, 0xfff2d6d5, 0xff9b514f);
+
     final int base, panel, inset, edge, ink, muted, accent, selected, selectedEdge, selectedInk;
     final int good, goodBg, goodEdge, warning, warningBg, warningEdge;
 
     static ConsolePalette forNight(boolean night) { return night ? NIGHT : DAY; }
+    static ConsolePalette glassForNight(boolean night) { return night ? GLASS_NIGHT : GLASS_DAY; }
 
     private ConsolePalette(int base, int panel, int inset, int edge, int ink, int muted,
                            int accent, int selected, int selectedEdge, int selectedInk,

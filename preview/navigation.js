@@ -5,6 +5,9 @@ const ctx = canvas.getContext('2d');
 const destination = $('maps-destination');
 const isNight = () => document.documentElement.dataset.palette === 'night';
 const LON = .9905;
+const METERS_PER_UNIT = .111195;
+const BAR_WIDTH = 74, FINEST_SCALE = 50;
+const MAX_ZOOM = BAR_WIDTH * METERS_PER_UNIT / FINEST_SCALE;
 const islandCenter = [7_868_000, 80_680_000];
 const sampleCenter = [6_801_000, 79_891_000];
 const towns = [
@@ -14,6 +17,11 @@ const towns = [
 let island = [], dataset, pending, route, step = 0, pointer;
 let center = [...islandCenter], zoom = 0, mode = 'island';
 let width = 0, height = 0;
+let colors, sampleStyle = false;
+
+function palette(text) {
+  return Object.fromEntries(text.split(/\r?\n/).filter(line => /^(day|night)\.[a-z_]+=#[a-f0-9]{6}$/.test(line)).map(line => line.split('=')));
+}
 
 function local(url) {
   return fetch(url).then(response => {
@@ -22,16 +30,26 @@ function local(url) {
   });
 }
 
+let roadSample;
+export function loadRoadSample() {
+  if (!roadSample) roadSample = local('/shared/navigation/katubedda-demo.json').then(r => r.json())
+    .catch(error => { roadSample = null; throw error; });
+  return roadSample;
+}
+
 export function showMapDemo() {
   draw();
   if (dataset || pending) return;
   $('maps-error').hidden = true;
   pending = Promise.all([
     local('/shared/navigation/sri-lanka-outline.txt').then(r => r.text()),
-    local('/navigation-demo.json').then(r => r.json()),
-  ]).then(([outline, sample]) => {
+    loadRoadSample(),
+    local('/shared/navigation/openfreemap-style.properties').then(r => r.text()).then(palette).catch(() => null),
+  ]).then(([outline, sample, styles]) => {
     island = outline.trim().split(/\n\s*\n/).map(ring => ring.split('\n').filter(line => !line.startsWith('#')).map(line => line.split(',').map(n => Number(n) * 1e6)));
     dataset = sample;
+    colors = styles;
+    $('maps-style').hidden = !colors?.['day.ground'] || !colors?.['night.ground'];
     destination.replaceChildren(...sample.routes.map((r, i) => new Option(r.name, i)));
     destination.disabled = $('maps-preview').disabled = false;
     draw();
@@ -54,7 +72,7 @@ function circle(x, y, radius, fill, border) {
   ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill();
   if (border) { ctx.lineWidth = 2; ctx.strokeStyle = border; ctx.stroke(); }
 }
-function rampDistance(a, b) { return Math.hypot(a[0] - b[0], (a[1] - b[1]) * LON) * .111195; }
+function rampDistance(a, b) { return Math.hypot(a[0] - b[0], (a[1] - b[1]) * LON) * METERS_PER_UNIT; }
 function routePoint(at) {
   for (let i = 1; i < route.path.length; i++) {
     const a = route.path[i - 1], b = route.path[i], length = rampDistance(a, b);
@@ -71,7 +89,7 @@ function fit(points, margin) {
   const ys = points.map(p => p[0]), xs = points.map(p => p[1]);
   const minY = Math.min(...ys), maxY = Math.max(...ys), minX = Math.min(...xs), maxX = Math.max(...xs);
   center = [(minY + maxY) / 2, (minX + maxX) / 2];
-  zoom = Math.min(width * margin / Math.max(100, (maxX - minX) * LON), height * margin / Math.max(100, maxY - minY));
+  zoom = Math.min(MAX_ZOOM, width * margin / Math.max(100, (maxX - minX) * LON), height * margin / Math.max(100, maxY - minY));
 }
 function draw() {
   if (!ctx || $('maps-page').hidden) return;
@@ -83,10 +101,11 @@ function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (mode === 'island') { center = [...islandCenter]; zoom = islandZoom(); }
   if (mode === 'fit' && route) fit(route.path, .66);
-  if (zoom <= 0) zoom = islandZoom();
+  zoom = zoom <= 0 ? islandZoom() : Math.min(MAX_ZOOM, zoom);
   const night = isNight(), mapClose = zoom > .0012;
-  const ink = night ? '#d9e7e8' : '#334e55', ground = night ? '#283734' : '#e5ecdf';
-  const water = night ? '#182a38' : '#d5e7ef', halo = night ? '#263633' : '#f1f5eb';
+  const shade = key => sampleStyle && colors?.[`${night ? 'night' : 'day'}.${key}`];
+  const ink = night ? '#d9e7e8' : '#334e55', ground = shade('ground') || (night ? '#283734' : '#e5ecdf');
+  const water = shade('water') || (night ? '#182a38' : '#d5e7ef'), halo = night ? '#263633' : '#f1f5eb';
   $('maps-extent').textContent = mapClose ? 'MORATUWA / ROAD SAMPLE' : 'SRI LANKA / OVERVIEW';
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   ctx.fillStyle = water; ctx.fillRect(0, 0, width, height);
@@ -112,9 +131,11 @@ function draw() {
     for (let type = 6; type >= 0; type--) {
       ctx.beginPath();
       for (const [category, , points] of streets) if (category === type) line(points);
-      ctx.lineWidth = type < 3 ? 7 : 3.6; ctx.strokeStyle = night ? '#253133' : '#c3ccc1'; ctx.stroke();
+      ctx.lineWidth = type < 3 ? 7 : 3.6;
+      ctx.strokeStyle = shade(type < 3 ? 'major_casing' : 'casing') || (night ? '#253133' : '#c3ccc1'); ctx.stroke();
       ctx.lineWidth = type < 3 ? 5.3 : 2.4;
-      ctx.strokeStyle = type < 3 ? (night ? '#bd8b57' : '#e0b374') : (night ? '#597273' : '#fff'); ctx.stroke();
+      ctx.strokeStyle = shade(type <= 1 ? 'motorway' : type === 2 ? 'primary' : type <= 4 ? 'regional' : 'local')
+        || (type < 3 ? (night ? '#bd8b57' : '#e0b374') : (night ? '#597273' : '#fff')); ctx.stroke();
     }
     const seen = new Set(), labels = [];
     for (const [, name, points] of streets) {
@@ -138,8 +159,9 @@ function draw() {
   // Fixed north and dynamically scaled distance; no projected geography leaves the country sample.
   text('N', width - 24, height - 48, '11px Plex, monospace', ink, halo);
   ctx.fillStyle = ink; ctx.beginPath(); ctx.moveTo(width - 24, height - 38); ctx.lineTo(width - 28, height - 26); ctx.lineTo(width - 20, height - 26); ctx.closePath(); ctx.fill();
-  const max = 74 * .111195 / zoom, order = 10 ** Math.floor(Math.log10(max)), meters = (max >= 5 * order ? 5 : max >= 2 * order ? 2 : 1) * order;
-  const lx = 15, ly = height - 17, rx = lx + meters * zoom / .111195;
+  const max = Math.max(FINEST_SCALE, BAR_WIDTH * METERS_PER_UNIT / zoom);
+  const order = 10 ** Math.floor(Math.log10(max)), meters = (max >= 5 * order ? 5 : max >= 2 * order ? 2 : 1) * order;
+  const lx = 15, ly = height - 17, rx = lx + meters * zoom / METERS_PER_UNIT;
   ctx.strokeStyle = ink; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(lx, ly - 5); ctx.lineTo(lx, ly); ctx.lineTo(rx, ly); ctx.lineTo(rx, ly - 5); ctx.stroke();
   text(meters >= 1000 ? `${meters / 1000} km` : `${meters} m`, (lx + rx) / 2, ly - 11, '9px Plex, monospace', ink, halo);
 }
@@ -164,9 +186,17 @@ function constrain() {
   center[1] = Math.max(79_100_000, Math.min(82_700_000, center[1]));
 }
 function changeZoom(factor) {
-  mode = 'manual'; zoom = Math.max(islandZoom(), Math.min(.023, zoom * factor)); draw();
+  const next = Math.min(MAX_ZOOM, Math.max(islandZoom(), zoom * factor));
+  if (next === zoom) return;
+  mode = 'manual'; zoom = next; draw();
 }
 $('maps-preview').addEventListener('click', showRoute);
+$('maps-style').addEventListener('click', () => {
+  sampleStyle = !sampleStyle;
+  $('maps-style').setAttribute('aria-pressed', String(sampleStyle));
+  $('maps-style-credit').hidden = !sampleStyle;
+  draw();
+});
 $('maps-next').addEventListener('click', () => { if (route) { step = (step + 1) % route.steps.length; describe(); draw(); } });
 destination.addEventListener('change', () => { if (route) showRoute(); });
 $('maps-fit').addEventListener('click', showRoute);

@@ -4,7 +4,7 @@ package lk.vezel.console.nav;
 public final class LankaRegion {
     public static final int SOUTH = 5_600_000, NORTH = 10_100_000, WEST = 79_100_000, EAST = 82_700_000;
     public static final double LONGITUDE_SCALE = .9905;
-    private static final double METERS_PER_UNIT = .111195;
+    public static final double METERS_PER_UNIT = .111195;
     // Sri Lanka extract clip ring (Geofabrik). Its western edge excludes mainland India.
     private static final int[] Y = {5647086, 8970482, 9148405, 9422493, 9551513, 9931044, 10071530, 9999536, 5621275};
     private static final int[] X = {79164160, 79360760, 79448230, 79482470, 79365970, 79650470, 80065450, 81333050, 82646120};
@@ -19,6 +19,13 @@ public final class LankaRegion {
             return new Point((int) Math.round(lat * 1e6), (int) Math.round(lon * 1e6));
         }
         public boolean covered() { return contains(lat, lon); }
+    }
+
+    /** Same coverage used to clip online map detail; callers cannot mutate the region. */
+    public static Point[] clipRing() {
+        Point[] ring = new Point[Y.length];
+        for (int i = 0; i < ring.length; i++) ring[i] = new Point(Y[i], X[i]);
+        return ring;
     }
 
     static boolean contains(int lat, int lon) {

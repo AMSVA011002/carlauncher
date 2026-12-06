@@ -112,10 +112,18 @@ final class AppShortcuts {
     List<Entry> list() { return list(false); }
     List<Entry> bluetoothChoices() { return list(true); }
 
+    // Look up only the pinned package, not the entire app drawer, when Home resumes.
+    Entry findLaunchable(String pkg) {
+        Map<String, Entry> found = new LinkedHashMap<>(1);
+        collect(found, Intent.CATEGORY_LAUNCHER, false, pkg);
+        if (!found.containsKey(pkg)) collect(found, Intent.CATEGORY_LEANBACK_LAUNCHER, false, pkg);
+        return found.get(pkg);
+    }
+
     private List<Entry> list(boolean bluetooth) {
         Map<String, Entry> found = new LinkedHashMap<>();
-        collect(found, Intent.CATEGORY_LAUNCHER, bluetooth);
-        collect(found, Intent.CATEGORY_LEANBACK_LAUNCHER, bluetooth);
+        collect(found, Intent.CATEGORY_LAUNCHER, bluetooth, null);
+        collect(found, Intent.CATEGORY_LEANBACK_LAUNCHER, bluetooth, null);
         List<Entry> result = new ArrayList<>(found.values());
         Collator comparator = Collator.getInstance();
         result.sort((a, b) -> {
@@ -125,9 +133,10 @@ final class AppShortcuts {
         return result;
     }
 
-    private void collect(Map<String, Entry> result, String category, boolean byComponent) {
+    private void collect(Map<String, Entry> result, String category, boolean byComponent, String onlyPackage) {
         try {
-            for (ResolveInfo info : manager.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(category), 0)) {
+            Intent query = new Intent(Intent.ACTION_MAIN).addCategory(category).setPackage(onlyPackage);
+            for (ResolveInfo info : manager.queryIntentActivities(query, 0)) {
                 if (info.activityInfo == null || info.activityInfo.applicationInfo == null || !info.activityInfo.exported) continue;
                 String pkg = info.activityInfo.packageName;
                 String key = byComponent ? new ComponentName(pkg, info.activityInfo.name).flattenToString() : pkg;

@@ -14,63 +14,53 @@
 <body>
   <main class="console dial-gauge" id="console" aria-label="Vezel Drive Console simulator">
     <header class="topbar">
-      <button class="wordmark" id="brand" type="button" title="Preview Honda startup">
-        <span class="mark"><img src="/shared/honda-badge.webp" alt="Honda"></span>
-        <span class="brand-type"><b>VEZEL</b><small>DRIVE CONSOLE</small></span>
-      </button>
-      <div class="clock">
-        <div class="clock-line"><time id="time">11:58</time><span id="period">AM</span></div>
-        <div class="eyebrow" id="date">WED, 18 NOV</div>
+      <div class="top-brand">
+        <button class="wordmark" id="brand" type="button" aria-label="Preview Honda startup" title="Preview Honda startup">
+          <span class="mark"><img src="/shared/honda-badge.webp" alt="Honda"></span>
+        </button>
+        <div class="clock">
+          <div class="clock-line"><time id="time">11:58</time><span id="period">AM</span></div>
+          <div class="eyebrow" id="date">WED, 18 NOV</div>
+        </div>
+        <div class="brand-type"><b>VEZEL</b><small>DRIVE CONSOLE</small></div>
       </div>
       <div class="top-actions">
         <button type="button" class="demo-tag" id="demo-lights" aria-label="Simulate the car light switch" aria-pressed="false" title="Simulate the car light switch and its factory dimmer"><i aria-hidden="true"></i><span id="demo-lights-label">DEMO · LIGHTS OFF</span></button>
         <button class="weather-button" type="button" data-panel="weather" aria-label="Weather in Colombo">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#weather"></use></svg>
-          <span class="weather-copy"><b>27°</b><small>Colombo</small></span>
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#weather"></use></svg><b>27°</b>
         </button>
-        <div class="top-divider"></div>
-        <button id="night" class="night-button" type="button" aria-label="Night display" aria-pressed="false" title="Switch to night display"><svg class="icon" aria-hidden="true"><use href="/icons.svg#moon"></use></svg></button>
+        <span class="fix" title="Browser sample, not your vehicle’s location"><i></i> GPS DEMO</span>
+        <button id="night" class="theme-button" type="button" title="Change display mode" aria-label="Change display mode">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#moon"></use></svg><span id="theme-mode">Auto</span>
+        </button>
+        <button class="night-button top-settings" type="button" aria-label="Drive settings" title="Settings" data-panel="settings"><svg class="icon" aria-hidden="true"><use href="/icons.svg#settings"></use></svg></button>
       </div>
     </header>
 
     <div class="main-panels">
-      <section class="instrument" aria-label="GPS speed and trip">
-        <div class="instrument-top"><h1 class="eyebrow">GPS SPEED</h1><span class="fix"><i></i> GPS FIX</span></div>
-        <div class="dial" aria-label="Current speed">
-          <svg class="dial-art" viewBox="0 0 228 228" aria-hidden="true">
-            <defs><linearGradient id="dial-gradient" x1="18" y1="213" x2="211" y2="17" gradientUnits="userSpaceOnUse"><stop class="arc-low"/><stop class="arc-high" offset="1"/></linearGradient></defs>
-            <path id="dial-arc" fill="none"></path>
-            <g id="dial-needle">
-              <path class="needle-glow" d="M-13 0H81" fill="none"/>
-              <path class="needle-body" d="M-17 -2.7L73 -1.7 83 0 73 1.7 -17 3.6Z"/>
-              <path d="M-12 -.8H72" stroke="#ffe2b6" stroke-width="1" opacity=".65"/>
-            </g>
-            <circle class="hub-rim" cx="114" cy="114" r="11"/>
-            <circle class="hub-face" cx="114" cy="114" r="8.4"/>
-            <circle class="hub-pin" cx="114" cy="114" r="3.6"/>
-          </svg>
-          <div class="speed-reading"><span id="speed">50</span><span>km/h</span></div>
+      <svg id="home-map" class="home-map" role="img" aria-label="Road map sample of Katubedda, Moratuwa" viewBox="0 0 982 437" preserveAspectRatio="xMidYMid slice"></svg>
+      <section class="instrument vehicle" aria-label="Honda Vezel GPS speed, vehicle photo and trip">
+        <div class="vehicle-title">
+          <span class="eyebrow vehicle-kicker">HONDA <i></i> 2014</span>
+          <h1>Vezel Hybrid</h1>
+          <span class="vehicle-detail"><i></i> RU3 / WINE RED <span class="vehicle-mode" id="vehicle-mode">DAYLIGHT</span></span>
         </div>
-        <div class="speed-rail" id="speed-rail" aria-hidden="true"></div>
+        <div class="gauge" aria-label="Sample GPS speed">
+          <div class="dial">
+            <svg class="dial-art" viewBox="0 0 228 228" aria-hidden="true">
+              <defs><linearGradient id="dial-gradient" x1="18" y1="213" x2="211" y2="17" gradientUnits="userSpaceOnUse"><stop class="arc-low"/><stop class="arc-high" offset="1"/></linearGradient></defs>
+              <path id="dial-arc" fill="none"></path>
+              <g id="dial-needle"><path class="needle-glow" d="M-13 0H81" fill="none"/><path class="needle-body" d="M-17 -2.7L73 -1.7 83 0 73 1.7 -17 3.6Z"/><path d="M-12 -.8H72" stroke="#ffe2b6" stroke-width="1" opacity=".65"/></g>
+              <circle class="hub-rim" cx="114" cy="114" r="11"/><circle class="hub-face" cx="114" cy="114" r="8.4"/><circle class="hub-pin" cx="114" cy="114" r="3.6"/>
+            </svg>
+            <div class="speed-reading"><span id="speed">50</span><span>GPS km/h</span></div>
+          </div>
+          <div class="speed-rail" id="speed-rail" aria-hidden="true"></div>
+        </div>
         <button class="limit-button" type="button" data-panel="settings" title="Set speed alert">
           <span class="limit-normal" id="limit-normal"><span class="limit-sign" id="limit-sign">60</span><span>SPEED ALERT</span></span>
           <span class="limit-warning" id="limit-warning" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#warning"></use></svg><span><b>LIMIT REACHED</b><small id="warning-detail">60 km/h · Slow down</small></span></span>
         </button>
-        <div class="trip">
-          <div class="trip-stat"><div class="eyebrow">TRIP DISTANCE</div><b id="trip">0.4</b><span> km</span></div>
-          <div class="trip-stat"><div class="eyebrow">DRIVE TIME</div><b id="drive">21:51</b></div>
-        </div>
-        <div class="heading"><svg class="icon" aria-hidden="true"><use href="/icons.svg#compass"></use></svg><span class="eyebrow">HEADING</span><b>NW <span>296°</span></b></div>
-      </section>
-
-      <section class="vehicle" aria-label="Honda Vezel in Wine Red">
-        <div class="vehicle-top">
-          <div class="vehicle-title">
-            <span class="eyebrow vehicle-kicker"><i></i> 2014 / HYBRID RU3</span>
-            <h2>Honda Vezel</h2>
-          </div>
-          <span class="vehicle-mode eyebrow"><i></i><span id="vehicle-mode">DAYLIGHT</span></span>
-        </div>
         <figure class="vehicle-scene">
           <div class="scene-frames scene-day">
             <img class="scene-off" src="/shared/vehicle/day-off.jpg" alt="Wine Red Honda Vezel in daylight, car lights off" width="1376" height="768">
@@ -81,45 +71,112 @@
             <img class="scene-on" src="/shared/vehicle/night-on.jpg" alt="Wine Red Honda Vezel at night, car lights on" width="1376" height="768">
           </div>
         </figure>
-        <div class="vehicle-footer">
-          <div class="vehicle-detail">
-            <span class="paint"><i></i><span><small>EXTERIOR</small><b>Wine Red</b></span></span>
-            <span class="vehicle-edition eyebrow" id="photo-edition">PHOTO EDITION</span>
-            <span class="registration" id="registration-badge" hidden><small>REGISTRATION</small><b id="registration-label"></b></span>
-          </div>
-          <button class="headlight-button" type="button" id="lamps" aria-pressed="false" title="Toggle the lights shown in the car photo"><svg class="icon" aria-hidden="true"><use href="/icons.svg#headlights"></use></svg><span id="light-label">CAR LIGHTS OFF</span></button>
+        <div class="vehicle-controls">
+          <span class="photo-edition eyebrow" id="photo-edition">PHOTO LIGHTS</span>
+          <span class="registration" id="registration-badge" hidden><small>REGISTRATION</small><b id="registration-label"></b></span>
+          <button class="headlight-button" type="button" id="lamps" aria-pressed="false" aria-label="Car lights in the photo" title="Toggle the lights shown in the car photo"><svg class="icon" aria-hidden="true"><use href="/icons.svg#headlights"></use></svg><span id="light-label">OFF</span></button>
         </div>
+        <button class="trip" type="button" data-panel="trips" aria-label="View trip details">
+          <span class="trip-stat"><small class="eyebrow">TRIP</small><b id="trip">0.4</b><span> km</span></span>
+          <span class="trip-stat"><small class="eyebrow">DRIVE</small><b id="drive">21:51</b></span>
+          <span class="trip-stat"><small class="eyebrow">AVG</small><b id="average">1</b><span> km/h</span></span>
+        </button>
       </section>
+
+      <section class="map-glance" aria-label="Navigation overview">
+        <div class="map-top">
+          <button class="where-to" type="button" data-panel="maps">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#search"></use></svg>
+            <span><b>Where to?</b><small>Sri Lanka offline navigation</small></span>
+            <svg class="icon where-arrow" aria-hidden="true"><use href="/icons.svg#chevron"></use></svg>
+          </button>
+          <span class="map-north" aria-label="North up">N<svg class="icon" aria-hidden="true"><use href="/icons.svg#navigation"></use></svg></span>
+        </div>
+        <div class="map-bottom">
+          <div class="map-status"><span class="eyebrow"><i></i> LOCAL MAP SAMPLE</span><b>Katubedda, Moratuwa</b></div>
+          <div class="home-scale" aria-hidden="true"><span>200 m</span><i></i></div>
+        </div>
+        <a class="home-map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · ODbL</a>
+      </section>
+
+      <aside class="drive-widgets" id="drive-widgets" aria-label="Dashboard widgets">
+        <section class="player widget" data-widget="music" aria-label="Media player">
+          <span class="widget-kicker eyebrow"><i></i> NOW PLAYING</span>
+          <button class="media-info" type="button" data-panel="music">
+            <img class="art" id="art" src="/cover.svg" alt="" width="48" height="48">
+            <span class="track-copy"><b id="track">Night Drive</b><span id="artist">Vezel Sessions</span><small>SIMULATED PLAYER</small></span>
+          </button>
+          <div class="transport">
+            <button type="button" id="previous" class="skip" aria-label="Previous track"><svg class="icon" aria-hidden="true"><use href="/icons.svg#previous"></use></svg></button>
+            <button type="button" id="play" class="play" aria-label="Play"><svg class="icon" aria-hidden="true"><use id="play-icon" href="/icons.svg#play"></use></svg></button>
+            <button type="button" id="next" class="skip" aria-label="Next track"><svg class="icon" aria-hidden="true"><use href="/icons.svg#next"></use></svg></button>
+          </div>
+        </section>
+        <button class="weather-widget widget" type="button" data-widget="weather" data-panel="weather">
+          <span class="widget-kicker eyebrow">WEATHER <small>COLOMBO</small></span>
+          <span class="weather-body"><svg class="icon" aria-hidden="true"><use href="/icons.svg#weather"></use></svg><span><b>27<span> °C</span></b><small>Partly cloudy</small></span></span>
+        </button>
+        <section class="heading widget" data-widget="compass" aria-label="Compass: sample bearing northwest, 296 degrees">
+          <div class="heading-top">
+            <span class="widget-kicker eyebrow">COMPASS</span>
+            <span class="heading-source"><i aria-hidden="true"></i> DEMO</span>
+          </div>
+          <div class="heading-body">
+            <svg class="heading-dial" viewBox="0 0 84 84" aria-hidden="true" focusable="false">
+              <g transform="translate(42 42)">
+                <circle class="compass-field" r="39.5"/>
+                <circle class="compass-ring" r="34.75"/>
+                <path class="compass-grid" d="M0 -15V15M-15 0H15"/>
+                <path class="compass-ticks" d="M9.45 -35.26L8.8 -32.84M18.25 -31.61L17 -29.44M31.61 -18.25L29.44 -17M35.26 -9.45L32.84 -8.8M35.26 9.45L32.84 8.8M31.61 18.25L29.44 17M18.25 31.61L17 29.44M9.45 35.26L8.8 32.84M-9.45 35.26L-8.8 32.84M-18.25 31.61L-17 29.44M-31.61 18.25L-29.44 17M-35.26 9.45L-32.84 8.8M-35.26 -9.45L-32.84 -8.8M-31.61 -18.25L-29.44 -17M-18.25 -31.61L-17 -29.44M-9.45 -35.26L-8.8 -32.84"/>
+                <path class="compass-ticks compass-major" d="M25.81 -25.81L22.63 -22.63M36.5 0L30.5 0M25.81 25.81L22.63 22.63M0 36.5L0 30.5M-25.81 25.81L-22.63 22.63M-36.5 0L-30.5 0M-25.81 -25.81L-22.63 -22.63"/>
+                <path class="compass-north-tick" d="M0 -36.5V-30.5"/>
+                <g class="compass-cardinals">
+                  <text class="compass-north" y="-18.5">N</text>
+                  <text x="23" y="2.75">E</text><text y="24.5">S</text><text x="-23" y="2.75">W</text>
+                </g>
+                <g class="compass-course" transform="rotate(296)">
+                  <circle class="compass-marker" cy="-36.5" r="2.9"/>
+                  <path class="compass-tail" d="M0 15 -5.5 6 0 3 5.5 6Z"/>
+                  <path class="compass-forward" d="M0 -17.5 7 7 0 3 -7 7Z"/>
+                  <path class="compass-facet" d="M0 -17.5V3L-7 7Z"/>
+                  <circle class="compass-hub" r="2.65"/>
+                </g>
+              </g>
+            </svg>
+            <div class="heading-copy">
+              <div class="heading-value"><b>296<span>°</span></b><span class="heading-direction">NW</span></div>
+              <small>Northwest</small>
+            </div>
+          </div>
+        </section>
+        <button class="quick-widget trip-widget widget" type="button" data-widget="trip" data-panel="trips" hidden>
+          <span class="widget-kicker eyebrow">TRIP SUMMARY <svg class="icon" aria-hidden="true"><use href="/icons.svg#trip"></use></svg></span>
+          <span class="trip-quick-value"><b id="widget-distance">0.4</b> <small>km</small></span>
+          <span class="trip-quick-meta"><span>Drive <b id="widget-drive">21:51</b></span><span>Avg <b id="widget-average">1 km/h</b></span></span>
+        </button>
+        <button class="quick-widget gps-widget widget" type="button" data-widget="gps" data-panel="gps" hidden>
+          <span class="widget-kicker eyebrow">GPS STATUS <small>DEMO</small></span>
+          <span class="gps-quick-info">
+            <span class="gps-quick-mark"><svg class="icon" aria-hidden="true"><use href="/icons.svg#navigation"></use></svg></span>
+            <span><b>Demo GPS</b><small>No device location</small></span>
+          </span>
+        </button>
+      </aside>
     </div>
 
     <div class="dock-row">
-      <section class="player" aria-label="Media player">
-        <button class="media-info" type="button" data-panel="music">
-          <img class="art" id="art" src="/cover.svg" alt="" width="48" height="48">
-          <span class="track-copy"><small class="eyebrow">NOW PLAYING</small><b id="track">Night Drive</b><span id="artist">Vezel Sessions</span></span>
-        </button>
-        <div class="transport">
-          <button type="button" id="previous" class="skip" aria-label="Previous track"><svg class="icon" aria-hidden="true"><use href="/icons.svg#previous"></use></svg></button>
-          <button type="button" id="play" class="play" aria-label="Play"><svg class="icon" aria-hidden="true"><use id="play-icon" href="/icons.svg#play"></use></svg></button>
-          <button type="button" id="next" class="skip" aria-label="Next track"><svg class="icon" aria-hidden="true"><use href="/icons.svg#next"></use></svg></button>
-        </div>
-      </section>
       <nav class="app-dock" aria-label="App shortcuts">
-        <button class="dock-button active" type="button" data-panel="bt-audio"><svg class="icon" aria-hidden="true"><use href="/icons.svg#bluetooth"></use></svg><span>BT Audio</span></button>
-        <button class="dock-button" type="button" data-panel="music"><svg class="icon" aria-hidden="true"><use href="/icons.svg#music"></use></svg><span>Music</span></button>
-        <button class="dock-button" type="button" data-panel="phone"><svg class="icon" aria-hidden="true"><use href="/icons.svg#phone"></use></svg><span>Phone</span></button>
-        <button class="dock-button" type="button" data-panel="radio"><svg class="icon" aria-hidden="true"><use href="/icons.svg#radio"></use></svg><span>Radio</span></button>
+        <button class="dock-button" type="button" data-panel="home" aria-current="page"><svg class="icon" aria-hidden="true"><use href="/icons.svg#home"></use></svg><span>Home</span></button>
         <button class="dock-button" type="button" data-panel="maps"><svg class="icon" aria-hidden="true"><use href="/icons.svg#navigation"></use></svg><span>Maps</span></button>
-        <button class="dock-button" type="button" data-panel="settings"><svg class="icon" aria-hidden="true"><use href="/icons.svg#settings"></use></svg><span>Settings</span></button>
+        <button class="dock-button" type="button" data-panel="trips"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trip"></use></svg><span>Trips</span></button>
+        <button class="dock-button" type="button" data-panel="music"><svg class="icon" aria-hidden="true"><use href="/icons.svg#music"></use></svg><span>Music</span></button>
+        <button class="dock-button" type="button" data-panel="radio"><svg class="icon" aria-hidden="true"><use href="/icons.svg#radio"></use></svg><span>Radio</span></button>
+        <button class="dock-button" type="button" data-panel="bt-audio"><svg class="icon" aria-hidden="true"><use href="/icons.svg#bluetooth"></use></svg><span>BT Audio</span></button>
+        <button class="dock-button" type="button" data-panel="phone"><svg class="icon" aria-hidden="true"><use href="/icons.svg#phone"></use></svg><span>Phone</span></button>
         <button class="dock-button" type="button" data-panel="apps"><svg class="icon" aria-hidden="true"><use href="/icons.svg#apps"></use></svg><span>Apps</span></button>
+        <button class="dock-button" type="button" data-panel="settings"><svg class="icon" aria-hidden="true"><use href="/icons.svg#settings"></use></svg><span>Settings</span></button>
       </nav>
     </div>
-    <footer class="console-footer">
-      <span>RU3 EDITION <i>/</i> HONDA VEZEL</span>
-      <span class="footer-right"><span>SIMULATED TELEMETRY<span class="footer-resolution"> <i>/</i> 1024 × 600</span></span>
-        <a class="footer-apk" href="/download/Vezel-Drive-Console.apk" data-apk download hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#download"></use></svg>Download APK</a>
-      </span>
-    </footer>
     <section id="apps-page" class="apps-page" aria-labelledby="apps-heading" hidden>
       <header class="apps-header">
         <span class="mark"><img src="/shared/honda-badge.webp" alt="Honda"></span>
@@ -143,7 +200,7 @@
         <aside class="maps-inspector">
           <span class="eyebrow maps-kicker">BROWSER DEMO / KATUBEDDA</span>
           <h2>Where to?</h2>
-          <p class="maps-intro">Try updated turn directions on real Moratuwa roads. Destination search and live GPS are available on Android.</p>
+          <p class="maps-intro">Try shortest-distance driving routes on real Moratuwa roads. Destination search and GPS are available on Android.</p>
           <div class="maps-field"><span class="eyebrow">SAMPLE START</span><b>Galle Road, Moratuwa</b></div>
           <label class="maps-field" for="maps-destination"><span class="eyebrow">SAMPLE DESTINATION</span><select id="maps-destination" disabled aria-label="Sample destination"><option>Loading local map…</option></select></label>
           <div id="maps-route" class="maps-route" hidden aria-live="polite">
@@ -151,7 +208,8 @@
           </div>
           <button class="action primary maps-action" id="maps-preview" type="button" disabled>Preview sample route</button>
           <button class="action maps-action" id="maps-next" type="button" hidden>Next guidance step</button>
-          <details class="maps-setup"><summary>Setup on Android</summary><p>Open <b>Maps → Download Sri Lanka</b> on Wi-Fi, or import the Sri Lanka <b>.osm.pbf</b> from USB. If a map is already installed, choose <b>Map data → Download / update Sri Lanka</b> for more searchable places and addresses. This demo doesn't read your GPS.</p></details>
+          <button class="action maps-action" id="maps-style" type="button" aria-pressed="false" hidden>OpenFreeMap style sample</button>
+          <details class="maps-setup"><summary>Setup on Android</summary><p>Import the Sri Lanka <b>.osm.pbf</b> under <b>Maps → Map data</b>. Choose <b>Layer → OpenFreeMap</b> for online map detail. Search and routes still use the saved pack. This demo uses local roads to show the styles and doesn't use online tiles or GPS.</p></details>
           <p id="maps-error" class="maps-error" hidden>Could not load the local sample. Reopen Maps to retry.</p>
         </aside>
         <div class="maps-frame">
@@ -165,7 +223,7 @@
           </div>
         </div>
       </div>
-      <footer class="maps-footer"><span class="eyebrow">NORTH UP · NO LIVE GPS IN PREVIEW</span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · ODbL</a></footer>
+      <footer class="maps-footer"><span class="eyebrow">NORTH UP · NO LIVE GPS IN PREVIEW</span><span><span id="maps-style-credit" hidden><a href="https://github.com/hyperknot/openfreemap-styles" target="_blank" rel="noopener noreferrer">OpenFreeMap styles</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a> · </span> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · ODbL</a></span></footer>
     </section>
     <div class="welcome" id="welcome" hidden role="status">
       <div class="welcome-center"><img src="/shared/honda-badge.webp" alt="Honda"><strong id="greeting">Welcome</strong><span>HONDA / VEZEL</span></div>
