@@ -687,11 +687,11 @@ public final class DashboardActivity extends Activity {
 
     private void positionHomeMap(int heading) {
         Location location = working && resumed && !shuttingDown ? tracking.latestLocation() : null;
-        Point point = location != null && location.hasAccuracy() && location.getAccuracy() <= 55
-                ? Point.of(location.getLatitude(), location.getLongitude()) : null;
-        if (point != null && !point.covered()) point = null;
+        Point point = location != null && location.hasAccuracy()
+                ? DashboardCamera.precisePoint(location.getLatitude(), location.getLongitude(), location.getAccuracy()) : null;
         previousMapFix = point != null;
-        if (point != null && !homeMapChecked) {
+        // Show the fix even without road coverage. Only open the offline pack when it can help.
+        if (point != null && point.covered() && !homeMapChecked) {
             homeMapChecked = true;
             if (homeFiles.installed()) openHomeMap();
         }
@@ -719,7 +719,7 @@ public final class DashboardActivity extends Activity {
         homeMapGeneration++;
         if (homeMapWork != null) { homeMapWork.cancel(true); homeMapWork = null; }
         homeMapChecked = previousMapFix = false;
-        if (dashboard != null && dashboard.hasSavedMap()) dashboard.savedMap(null);
+        if (dashboard != null) dashboard.clearHomeMap();
     }
 
     private static int weatherIcon(WeatherClient.Reading value) {

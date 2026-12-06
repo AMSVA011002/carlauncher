@@ -7,7 +7,7 @@
   --chosen:#eddfd1;--chosen-edge:#c9ab97;--chosen-ink:#663624;--green:#285b48;--green-bg:#e3eee6;--green-edge:#a9c6b3;
   --warn:#893829;--warn-bg:#f7e3d8;--warn-edge:#ce9688;--glint:#fff8;--shade:#42231b13;
   --backdrop:radial-gradient(ellipse at 80% -30%,#fffbf4,transparent 68%),linear-gradient(136deg,#f5ede2,#e8ded5);
-  --map-field:#eee8dd;--map-casing:#c9bcae;--map-lane:#e3dacc;--map-local:#fffaf1;--map-regional:#edc891;--map-primary:#d99e5e;--map-label:#534f51;--map-pin:#955e37;--map-pin-ink:#fff8e9;
+  --map-field:#eee8dd;--map-casing:#c9bcae;--map-lane:#e3dacc;--map-local:#fffaf1;--map-regional:#edc891;--map-primary:#d99e5e;--map-label:#534f51;--map-gps:#176ec7;
   --dial:url('/shared/dial-day.webp');--dial-ink:#183551;--dial-unit:#3b5a73;--dial-warn:#983d29;--blue-from:#2777aa;--blue-to:#0197ba;
   --arc-shadow:#028fc237;--needle:#c83e2c;--needle-glow:transparent;--hub-rim:#6c8396;--hub-face:#c8d5dd;--hub-pin:#4a647d;
   --blue-tile:#dcebef;--blue-edge:#b4cbd6;--blue-ink:#285974;--plum-tile:#ebe1ee;--plum-edge:#d2bbd6;--plum-ink:#65406e;
@@ -20,7 +20,7 @@
   --chosen:#3f2b2b;--chosen-edge:#775144;--chosen-ink:#f5c8aa;--green:#abd6be;--green-bg:#1c2c26;--green-edge:#456256;
   --warn:#ffc08b;--warn-bg:#452623;--warn-edge:#9b5d47;--glint:#ffffff08;--shade:#0004;
   --backdrop:radial-gradient(ellipse at 77% -25%,#2a1d28,transparent 64%),linear-gradient(136deg,#19151f,#101118);
-  --map-field:#151419;--map-casing:#242129;--map-lane:#2a282f;--map-local:#44414b;--map-regional:#8f6a51;--map-primary:#d29b61;--map-label:#d5c9c7;--map-pin:#edb478;--map-pin-ink:#311d17;
+  --map-field:#151419;--map-casing:#242129;--map-lane:#2a282f;--map-local:#44414b;--map-regional:#8f6a51;--map-primary:#d29b61;--map-label:#d5c9c7;--map-gps:#5aaaff;
   --dial:url('/shared/dial-night.webp');--dial-ink:#e7f6fd;--dial-unit:#a2c7dd;--dial-warn:#ffb897;--blue-from:#428dea;--blue-to:#72ecff;
   --arc-shadow:#40c7fa99;--needle:#ff674e;--needle-glow:#ff684c4a;--hub-rim:#8eaab8;--hub-face:#172038;--hub-pin:#cae5f2;
   --blue-tile:#23363e;--blue-edge:#405663;--blue-ink:#addcee;--plum-tile:#372b42;--plum-edge:#574465;--plum-ink:#d6bce4;
@@ -75,9 +75,8 @@ a{color:var(--accent)}
 .home-map .map-regional{stroke:var(--map-regional)}
 .home-map .map-primary{stroke:var(--map-primary)}
 .home-map text{font:650 10px var(--font);text-anchor:middle;fill:var(--map-label);stroke:var(--map-field);stroke-width:3px;stroke-linejoin:round;paint-order:stroke}
-.home-map .map-halo{fill:var(--map-pin);fill-opacity:.18;stroke:var(--map-pin);stroke-opacity:.48;stroke-width:1}
-.home-map .map-pin{fill:var(--map-pin);stroke:var(--map-field);stroke-width:2}
-.home-map .map-core{fill:var(--map-pin-ink)}
+.home-map .map-halo{fill:var(--map-gps);fill-opacity:.19}
+.home-map .map-pin{fill:var(--map-gps);stroke:#f7fbff;stroke-width:2.4}
 .map-glance{display:flex;flex-direction:column;position:relative;min-height:0}
 .map-top,.map-bottom{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .map-top{padding:2px 0 0}

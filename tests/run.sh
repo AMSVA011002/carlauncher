@@ -17,9 +17,10 @@ python3 tests/check_preview_assets.py
 
 # Both Android build paths use this same dependency-free map compiler and router.
 python3 tests/make_navigation_fixture.py "$classes"
-javac -encoding UTF-8 -d "$classes" "$pkg"/nav/*.java "$pkg"/basemap/*.java "$pkg/LankaMapScale.java" \
-  tests/NavigationTest.java tests/NavigationAccuracyTest.java tests/OpenFreeMapTest.java tests/LankaMapScaleTest.java
+javac -encoding UTF-8 -d "$classes" "$pkg"/nav/*.java "$pkg"/basemap/*.java "$pkg/LankaMapScale.java" "$pkg/DashboardCamera.java" \
+  tests/NavigationTest.java tests/NavigationAccuracyTest.java tests/OpenFreeMapTest.java tests/LankaMapScaleTest.java tests/DashboardCameraTest.java
 java -cp "$classes" NavigationTest "$classes"
 java -cp "$classes" NavigationAccuracyTest "$classes"
 java -Xmx32m -cp "$classes" OpenFreeMapTest
 java -cp "$classes" lk.vezel.console.LankaMapScaleTest
+java -cp "$classes" lk.vezel.console.DashboardCameraTest

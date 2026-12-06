@@ -73,9 +73,10 @@ final class DashboardView extends ViewGroup {
     private final RectF box = new RectF();
     private static final float DIAL_X = 156f, DIAL_Y = 247f;
     private final RectF dialFace = new RectF(42, 133, 270, 361), dialArc = new RectF(58, 149, 254, 345);
-    private final Path stage = roundedPath(DashboardMap.LEFT, DashboardMap.TOP, DashboardMap.RIGHT, DashboardMap.BOTTOM, 18),
+    private final Path stage = roundedPath(DashboardCamera.LEFT, DashboardCamera.TOP, DashboardCamera.RIGHT, DashboardCamera.BOTTOM, 18),
             cover = roundedPath(793, 36, 840, 83, 8);
     private final Path needle = new Path();
+    private final Path northArrow = polygon(0, -6, 5, 5, 0, 2.5f, -5, 5);
     private final Path compassMinor = compassTicks(false), compassMajor = compassTicks(true),
             compassTail = polygon(0, 15, -5.5f, 6, 0, 3, 5.5f, 6),
             compassForward = polygon(0, -17.5f, 7, 7, 0, 3, -7, 7),
@@ -230,8 +231,8 @@ final class DashboardView extends ViewGroup {
 
     private static String themeName(int mode) { return mode == 1 ? "NIGHT" : mode == 2 ? "DAY" : "AUTO"; }
 
-    boolean hasSavedMap() { return homeMap.hasMap(); }
     void savedMap(LankaMap map) { homeMap.map(map); invalidate(); }
+    void clearHomeMap() { homeMap.clear(); invalidate(); }
     void mapPosition(Point point, int heading) { homeMap.position(point, heading); }
 
     private void updateTargets() {
@@ -307,8 +308,8 @@ final class DashboardView extends ViewGroup {
         canvas.clipRect(0, 0, W, H);
         round(canvas, 0, 0, W, H, 0, base.base, data.night ? nightBackdrop : dayBackdrop);
         canvas.save(); canvas.clipPath(stage); homeMap.draw(canvas, data.night); canvas.restore();
-        stroke(canvas, DashboardMap.LEFT + .5f, DashboardMap.TOP + .5f, DashboardMap.RIGHT - .5f,
-                DashboardMap.BOTTOM - .5f, 18, base.edge, 1);
+        stroke(canvas, DashboardCamera.LEFT + .5f, DashboardCamera.TOP + .5f, DashboardCamera.RIGHT - .5f,
+                DashboardCamera.BOTTOM - .5f, 18, base.edge, 1);
         header(canvas, glass);
         vehicle(canvas, glass);
         mapControls(canvas, glass, base);
@@ -468,19 +469,34 @@ final class DashboardView extends ViewGroup {
         float mapRight = widgets.size() == 0 ? 992 : 767;
         glassPanel(c, mapRight - 36, 93, mapRight, 136, 9);
         center(c, "N", mapRight - 18, 110, 10, mono, p.ink);
-        icon(c, R.drawable.ic_navigation, mapRight - 24, 115, 12, p.accent);
-        String label = homeMap.liveView() ? (homeMap.hasFix() ? "SAVED MAP · GPS" : "SAVED MAP · NO FIX")
-                : homeMap.sampleReady() ? "LOCAL MAP SAMPLE" : "OFFLINE MAP";
-        String detail = homeMap.liveView() ? (homeMap.hasFix() ? "Near you" : "Last map view")
-                : homeMap.sampleReady() ? "Katubedda, Moratuwa" : "Open Maps to get started";
+        c.save(); c.translate(mapRight - 18, 121); c.rotate(homeMap.rotation());
+        prepare(p.accent, Paint.Style.STROKE, 1.2f, null); c.drawPath(northArrow, paint);
+        c.restore();
+        boolean live = homeMap.hasFix();
+        String label, detail;
+        if (live) {
+            label = homeMap.savedRoads() ? "LIVE GPS · SAVED MAP"
+                    : homeMap.inCoverage() ? "LIVE GPS · ADD MAP" : "GPS · OUTSIDE SRI LANKA";
+            detail = homeMap.coordinates();
+        } else if (homeMap.followView()) {
+            label = "NO LIVE GPS";
+            detail = homeMap.savedRoads() ? "Last map view" : "Waiting for GPS";
+        } else {
+            label = homeMap.sampleReady() ? "LOCAL MAP SAMPLE" : "OFFLINE MAP";
+            detail = homeMap.sampleReady() ? "Katubedda, Moratuwa" : "Open Maps to get started";
+        }
         panel(c, 275, 445, 439, 490, 9, mapSkin.panel, mapSkin.edge);
-        circle(c, 287, 459, 2.3f, homeMap.hasFix() ? mapSkin.good : mapSkin.accent);
+        circle(c, 287, 459, 2.3f, live ? DashboardMap.gpsBlue(data.night) : mapSkin.accent);
         letter(c, label, 296, 462, 8, mono, mapSkin.accent, .5f);
-        text(c, trim(detail, 150, 13, instrument), 285, 479, 13, instrument, mapSkin.ink);
-        glassPanel(c, mapRight - 79, 466, mapRight, 490, 7);
-        float x = mapRight - 71, end = x + (float) LankaMapScale.barPixels(200, DashboardMap.ZOOM);
-        center(c, "200 m", (x + end) / 2, 478, 8, mono, p.muted);
-        line(c, x, 485, end, 485, 1, p.ink); line(c, x, 482, x, 485, 1, p.ink); line(c, end, 482, end, 485, 1, p.ink);
+        float detailSize = live ? 12 : 13;
+        text(c, trim(detail, 146, detailSize, instrument), 285, 479, detailSize, instrument, mapSkin.ink);
+        if (!homeMap.followView() || homeMap.inCoverage()) {
+            glassPanel(c, mapRight - 79, 466, mapRight, 490, 7);
+            int meters = homeMap.scaleMeters();
+            float x = mapRight - 71, end = x + (float) LankaMapScale.barPixels(meters, homeMap.zoom());
+            center(c, meters + " m", (x + end) / 2, 478, 8, mono, p.muted);
+            line(c, x, 485, end, 485, 1, p.ink); line(c, x, 482, x, 485, 1, p.ink); line(c, end, 482, end, 485, 1, p.ink);
+        }
         round(c, 275, 494, 457, 507, 4, mapSkin.panel, null);
         text(c, "© OpenStreetMap contributors · ODbL", 279, 504, 8, mono, mapSkin.muted);
     }
