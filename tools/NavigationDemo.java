@@ -9,7 +9,7 @@ import lk.vezel.console.nav.LankaMap;
 import lk.vezel.console.nav.LankaRegion.Point;
 import lk.vezel.console.nav.LankaRouter;
 
-/** Compile with nav/*.java, then run NavigationDemo katubedda.osm.pbf <scratch-dir> > preview/navigation-demo.json. */
+/** Compile with nav/*.java, then run NavigationDemo katubedda.osm.pbf <scratch-dir> > shared/navigation/katubedda-demo.json. */
 public final class NavigationDemo {
     public static void main(String[] args) throws Exception {
         if (args.length != 2) throw new IllegalArgumentException("Specify the Katubedda PBF and an empty scratch directory.");

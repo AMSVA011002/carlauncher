@@ -21,7 +21,10 @@ public final class LogicTest {
         check(!meter.accept(fix(1_000, 4, 19)), "No warning for a single sample");
         check(meter.accept(fix(2_000, 4, 19)), "Warn after consecutive over-limit fixes");
         check(meter.speed(2_000) == 68 && meter.heading(2_000) == 296, "GNSS speed and compass bearing");
-        check(TripMeter.compass(296).equals("NW") && TripMeter.compass(359).equals("N"), "Compass labels");
+        check(TripMeter.compass(296).equals("NW") && TripMeter.compassName(296).equals("Northwest"), "Compass course labels");
+        check(TripMeter.compass(359).equals("N") && TripMeter.compassName(0).equals("North"), "North wraps through zero");
+        check(TripMeter.compassName(22).equals("North") && TripMeter.compassName(23).equals("Northeast"), "Compass rounds to the nearest sector");
+        check(TripMeter.compassName(-1).equals("—"), "Missing course has no compass direction");
         check(Math.abs(meter.meters() - 19) < .001 && meter.movingMs() == 1_000, "Trip uses ground speed");
         check(!meter.accept(fix(3_000, 4, 19)), "No repeated warning above limit");
         check(!meter.accept(fix(4_000, 4, 16)), "Hysteresis just below limit");

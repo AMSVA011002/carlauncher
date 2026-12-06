@@ -12,9 +12,8 @@ import lk.vezel.console.nav.LankaMap.Snap;
 import lk.vezel.console.nav.LankaMap.SnapPurpose;
 import lk.vezel.console.nav.LankaRegion.Point;
 
-/** On-device A* over directed OSM roads; a state remembers the incoming road for turn restrictions. */
+/** Shortest driving distance on the saved OSM graph; incoming arcs preserve mapped turn restrictions. */
 public final class LankaRouter {
-    private static final float HEURISTIC_SPEED = 85f / 3.6f;
     private static final float END_TOLERANCE = .15f;
 
     private LankaRouter() {}
@@ -119,8 +118,8 @@ public final class LankaRouter {
 
     private static final class State {
         final int arc;
-        final float seconds, guess;
-        State(int arc, float seconds, float guess) { this.arc = arc; this.seconds = seconds; this.guess = guess; }
+        final float meters, estimate;
+        State(int arc, float meters, float estimate) { this.arc = arc; this.meters = meters; this.estimate = estimate; }
     }
 
     private static final class Search {
@@ -130,8 +129,8 @@ public final class LankaRouter {
         final boolean directed;
         final float[] best;
         final int[] parent;
-        final PriorityQueue<State> todo = new PriorityQueue<>(128, (a, b) -> Float.compare(a.guess, b.guess));
-        float arrival = Float.POSITIVE_INFINITY;
+        final PriorityQueue<State> todo = new PriorityQueue<>(128, (a, b) -> Float.compare(a.estimate, b.estimate));
+        float arrivalMeters = Float.POSITIVE_INFINITY;
         int last = -1, partial = -1;
 
         Search(LankaMap map, Snap from, Snap to, boolean directed) {
@@ -146,15 +145,14 @@ public final class LankaRouter {
             if (map.length(p.edge) - p.along <= END_TOLERANCE) return map.to(p.edge);
             return -1;
         }
-        private float cost(int arc, float length) { return length * 3.6f / map.speed(arc >>> 1); }
-        private void improve(int lastArc, int finishArc, float seconds) {
-            if (seconds < arrival) { arrival = seconds; last = lastArc; partial = finishArc; }
+        private void improve(int lastArc, int finishArc, float meters) {
+            if (meters < arrivalMeters) { arrivalMeters = meters; last = lastArc; partial = finishArc; }
         }
         Route calculate() throws IOException {
             if (from.edge == to.edge) {
                 float delta = to.along - from.along;
-                if (delta >= 0 && from.allows(from.edge << 1)) improve(-1, from.edge << 1, cost(from.edge << 1, delta));
-                if (delta <= 0 && from.allows((from.edge << 1) | 1)) improve(-1, (from.edge << 1) | 1, cost(from.edge << 1, -delta));
+                if (delta >= 0 && from.allows(from.edge << 1)) improve(-1, from.edge << 1, delta);
+                if (delta <= 0 && from.allows((from.edge << 1) | 1)) improve(-1, (from.edge << 1) | 1, -delta);
             }
             int start = endpoint(from);
             if (start >= 0 && start == finishNode) improve(-1, -1, 0);
@@ -162,18 +160,18 @@ public final class LankaRouter {
             else {
                 int e = from.edge, arc = e << 1;
                 // A zero-length incoming leg at a junction still carries its mapped turn rules.
-                if (from.allows(arc)) offer(arc, -1, cost(arc, Math.max(0, map.length(e) - from.along)));
-                if (from.allows(arc | 1)) offer(arc | 1, -1, cost(arc | 1, from.along));
+                if (from.allows(arc)) offer(arc, -1, Math.max(0, map.length(e) - from.along));
+                if (from.allows(arc | 1)) offer(arc | 1, -1, from.along);
             }
             int polls = 0;
             while (!todo.isEmpty()) {
                 if ((polls++ & 1023) == 0) LankaCompiler.interrupted();
                 State s = todo.remove();
-                if (s.guess >= arrival) break;
-                if (s.seconds != best[s.arc]) continue;
-                expand(map.end(s.arc), s.arc, s.seconds);
+                if (s.estimate >= arrivalMeters) break;
+                if (s.meters != best[s.arc]) continue;
+                expand(map.end(s.arc), s.arc, s.meters);
             }
-            if (Float.isInfinite(arrival) || Float.isNaN(arrival)) throw new NoRoute("No connected driving route. Try a nearby public road or another destination.");
+            if (Float.isInfinite(arrivalMeters)) throw new NoRoute("No connected driving route. Try a nearby public road or another destination.");
             List<Integer> legs = new ArrayList<>();
             for (int a = last; a >= 0; a = parent[a]) legs.add(a);
             Collections.reverse(legs);
@@ -181,33 +179,35 @@ public final class LankaRouter {
             return make(legs);
         }
 
-        private void expand(int node, int incoming, float time) {
-            if (node == finishNode) improve(incoming, -1, time);
+        private void expand(int node, int incoming, float meters) {
+            if (node == finishNode) improve(incoming, -1, meters);
             for (int i = map.junctions[node]; i < map.junctions[node + 1]; i++) {
                 int arc = map.arcs[i], edge = arc >>> 1;
                 if (!map.turn(node, incoming, arc)) continue;
-                float start = time + (((incoming ^ 1) == arc) ? 18f : 0f); // Avoid gratuitous U-turns.
                 if (edge == to.edge) {
-                    float length = (arc & 1) == 0 ? to.along : map.length(edge) - to.along;
-                    improve(incoming, arc, start + cost(arc, length));
+                    float length = (arc & 1) == 0 ? to.along : Math.max(0, map.length(edge) - to.along);
+                    improve(incoming, arc, meters + length);
                 }
-                offer(arc, incoming, start + cost(arc, map.length(edge)));
+                offer(arc, incoming, meters + map.length(edge));
             }
         }
 
-        private void offer(int arc, int fromArc, float time) {
-            if (time >= best[arc]) return;
+        private void offer(int arc, int fromArc, float meters) {
+            if (meters >= best[arc]) return;
             int end = map.end(arc);
-            float target = LankaRegion.meters(map.nodeLat(end), map.nodeLon(end), to.point.lat, to.point.lon) / HEURISTIC_SPEED;
-            if (time + target >= arrival) return;
-            best[arc] = time; parent[arc] = fromArc;
-            todo.add(new State(arc, time, time + target));
+            // Leave room for rounding in stored edge lengths and snapped endpoints.
+            float straight = LankaRegion.meters(map.nodeLat(end), map.nodeLon(end), to.point.lat, to.point.lon);
+            float target = Math.max(0, straight * .9999f - .25f);
+            if (meters + target >= arrivalMeters) return;
+            best[arc] = meters; parent[arc] = fromArc;
+            todo.add(new State(arc, meters, meters + target));
         }
 
         Route make(List<Integer> arcs) {
             Builder builder = new Builder();
             builder.add(from.point, -1);
             String firstRoad = "";
+            float seconds = 0;
             for (int i = 0; i < arcs.size(); i++) {
                 int arc = arcs.get(i), e = arc >>> 1;
                 boolean forward = (arc & 1) == 0;
@@ -225,8 +225,11 @@ public final class LankaRouter {
                 }
                 builder.add(finishing ? to.point : new Point(map.lat(e, forward ? count - 1 : 0), map.lon(e, forward ? count - 1 : 0)), e);
                 if (builder.distance <= at) continue;
+                // Speed and turn delays estimate arrival time only, not the shortest-path cost.
+                seconds += (builder.distance - at) * 3.6f / map.speed(e);
                 if (at == 0) firstRoad = map.roadName(e);
                 if (i > 0) {
+                    if ((arcs.get(i - 1) ^ 1) == arc) seconds += 18;
                     Step turn = LankaManeuvers.turn(map, arcs, i, at);
                     if (turn != null) builder.steps.add(turn);
                 }
@@ -234,7 +237,7 @@ public final class LankaRouter {
             builder.add(to.point, to.edge);
             builder.steps.add(0, LankaManeuvers.start(builder.points, firstRoad));
             builder.steps.add(new Step(builder.distance, "●", "Arrive near your destination"));
-            return new Route(builder, arrival, from.gap, to.gap);
+            return new Route(builder, seconds, from.gap, to.gap);
         }
     }
 

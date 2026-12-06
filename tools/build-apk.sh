@@ -117,7 +117,8 @@ badging=$("$bt/aapt2" dump badging "$apk")
 entries=$(unzip -Z1 "$apk")
 for entry in classes.dex assets/fonts/instrument.ttf assets/dial-day.webp assets/dial-night.webp \
   assets/audio/speed-warning.mp3 assets/audio/welcome.wav assets/audio/goodbye.wav assets/audio/startup-announcement.wav \
-  assets/navigation/sri-lanka-outline.txt; do
+  assets/navigation/sri-lanka-outline.txt assets/navigation/openfreemap-style.properties \
+  assets/navigation/openfreemap-notices.txt assets/navigation/katubedda-demo.json; do
   grep -Fxq "$entry" <<< "$entries" || fail "missing $entry"
 done
 for photo in day-off.jpg day-on.jpg night-off.jpg night-on.jpg; do

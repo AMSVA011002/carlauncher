@@ -5,6 +5,8 @@ final class TripMeter {
     static final long STALE_MS = 8_000L;
     private static final double MOVING_KMH = 3;
     private static final double MAX_MPS = 90;
+    private static final String[] COURSE_TAGS = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+    private static final String[] COURSE_NAMES = {"North", "Northeast", "East", "Southeast", "South", "Southwest", "West", "Northwest"};
     private Fix previous;
     private double kmh = -1;
     private int heading = -1;
@@ -109,10 +111,11 @@ final class TripMeter {
         previous = null;
     }
 
-    static String compass(int degrees) {
-        if (degrees < 0) return "—";
-        final String[] names = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
-        return names[((int) Math.round(degrees / 45d)) % 8];
+    static String compass(int degrees) { return courseLabel(degrees, COURSE_TAGS); }
+    static String compassName(int degrees) { return courseLabel(degrees, COURSE_NAMES); }
+
+    private static String courseLabel(int degrees, String[] labels) {
+        return degrees < 0 ? "—" : labels[(int) Math.round(degrees / 45d) % labels.length];
     }
 
     static double distanceMeters(double lat1, double lon1, double lat2, double lon2) {

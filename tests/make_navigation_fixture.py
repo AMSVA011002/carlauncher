@@ -78,6 +78,9 @@ def make(out):
         301: (7380000, 80500000), 302: (7380000, 80504000), 303: (7380000, 80512000),
         304: (7379600, 80504800), 305: (7379600, 80512000), 306: (7379990, 80508000),
         311: (7400000, 80496000), 312: (7400000, 80500000), 313: (7400000, 80504500), 314: (7398450, 80503500),
+        # Slow but short one-way street and a longer, quicker bypass.
+        401: (7550000, 80595000), 402: (7550000, 80600000), 403: (7550000, 80610000), 404: (7550000, 80615000),
+        405: (7552200, 80600000), 406: (7552200, 80610000),
     }
     node_tags = {1: {'place': 'town', 'name:en': 'Lake Junction', 'name:si': 'වැව', 'name:ta': 'குளம்'},
                  3: {'amenity': 'hospital', 'name': 'Test Hospital', 'addr:city': 'Lake Junction'}, 33: {'barrier': 'bollard'},
@@ -125,6 +128,10 @@ def make(out):
         (503, [304, 305], {'highway': 'secondary', 'name': 'Surface Street'}),
         (511, [311, 312, 313], {'highway': 'primary', 'name': 'Main Road'}),
         (512, [312, 314], {'highway': 'secondary', 'name': 'Branch Road'}),
+        (601, [401, 402], {'highway': 'residential', 'name': 'West Approach'}),
+        (602, [402, 403], {'highway': 'residential', 'maxspeed': '12', 'oneway': 'yes', 'name': 'Village Road'}),
+        (603, [403, 404], {'highway': 'residential', 'name': 'East Approach'}),
+        (604, [402, 405, 406, 403], {'highway': 'primary', 'name': 'High Road Bypass'}),
     ]
     encoded = b''.join(field(3, num(1, i) + tags(t) + vec(8, delta(ns))) for i, ns, t in roads)
     # From Lake Road no left onto Narrow Road. The alternate route must go around the block.

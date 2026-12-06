@@ -9,14 +9,22 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
+import java.lang.ref.SoftReference;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import lk.vezel.console.nav.LankaCompiler;
 import lk.vezel.console.nav.LankaMap;
 
-/** The only navigation network request is the explicit download of this country extract. */
+/** Atomic storage of the saved road pack, independent of any online basemap. */
 final class LankaMapFiles {
+    // Open, install and remove only on this worker. Home and Maps share the same immutable index,
+    // but a sleeping launcher need not keep the country pack in memory under pressure.
+    static final ExecutorService WORK = Executors.newSingleThreadExecutor();
+    private static File cachedFile;
+    private static SoftReference<LankaMap> cachedMap = new SoftReference<>(null);
     static final String SOURCE = "https://download.geofabrik.de/asia/sri-lanka-latest.osm.pbf";
     private static final long MAX_BYTES = 280L * 1024 * 1024;
     private static final long FREE_BYTES = 580L * 1024 * 1024;
@@ -31,9 +39,28 @@ final class LankaMapFiles {
 
     boolean installed() { return current.isFile(); }
     long bytes() { return current.length(); }
-    LankaMap open() throws IOException { return installed() ? LankaMap.open(current) : null; }
+    LankaMap open() throws IOException {
+        if (!installed()) { forget(); return null; }
+        LankaMap map = current.equals(cachedFile) ? cachedMap.get() : null;
+        return map == null ? remember(LankaMap.open(current)) : map;
+    }
+
+    private LankaMap remember(LankaMap map) {
+        cachedMap.clear();
+        cachedMap = new SoftReference<>(map);
+        cachedFile = current;
+        return map;
+    }
+
+    private void forget() {
+        if (!current.equals(cachedFile)) return;
+        cachedMap.clear();
+        cachedFile = null;
+    }
+
     void remove() throws IOException {
         if (installed() && !current.delete()) throw new IOException("Could not remove the saved map.");
+        forget();
     }
 
     LankaMap install(Uri local, LankaCompiler.Progress progress) throws IOException {
@@ -58,7 +85,7 @@ final class LankaMapFiles {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
             // Same filesystem: keep any previous pack intact until a complete, readable replacement exists.
             if (!built.renameTo(current)) throw new IOException("Could not save the Sri Lanka map.");
-            return checked;
+            return remember(checked);
         } finally { clear(staging); }
     }
 

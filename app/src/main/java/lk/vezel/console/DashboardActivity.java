@@ -32,6 +32,10 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.concurrent.Future;
+
+import lk.vezel.console.nav.LankaMap;
+import lk.vezel.console.nav.LankaRegion.Point;
 
 public final class DashboardActivity extends Activity {
     private static final int LOCATION_REQUEST = 31, HOME_REQUEST = 32, TRIP_NOTIFICATION_REQUEST = 33;
@@ -39,8 +43,8 @@ public final class DashboardActivity extends Activity {
             LIMIT = "speed_limit", ALERT = "speed_alert",
             ACC_ACTION = "ignition_action", ACC_EXTRA = "ignition_extra", ACC_PERMISSION = "ignition_permission",
             POWER_TONES = "power_tones";
-    private static final String DIAL_GAUGE = "dial_gauge", REGISTRATION = "registration_label",
-            STARTUP_VOICE = "startup_voice", WAKE_AS_STARTUP = "startup_after_screen_wake";
+    private static final String DIAL_GAUGE = "dial_gauge", REGISTRATION = "registration_label", HOME_WIDGETS = "home_widgets",
+            HOME_APP_WIDGETS = "home_app_widgets", STARTUP_VOICE = "startup_voice", WAKE_AS_STARTUP = "startup_after_screen_wake";
     final Handler main = new Handler(Looper.getMainLooper());
     SharedPreferences prefs;
     AppShortcuts apps;
@@ -51,9 +55,15 @@ public final class DashboardActivity extends Activity {
     private final DriveTracking.Observer telemetryChanged = this::telemetry;
     private LocationManager locations;
     private DashboardView dashboard;
+    private WidgetSelection widgetSelection;
+    private final AppShortcuts.Entry[] widgetEntries = new AppShortcuts.Entry[DashboardWidget.CAPACITY];
     private ConsolePanels panels;
     private DriveTracking tracking;
     private TripMeter trip;
+    private LankaMapFiles homeFiles;
+    private Future<?> homeMapWork;
+    private int homeMapGeneration;
+    private boolean homeMapChecked, previousMapFix;
     private boolean started, resumed, working, screenRegistered, destroyed;
     private long offAt = -1, clockMinute = -1;
     private int previousSpeed = -2;
@@ -82,7 +92,7 @@ public final class DashboardActivity extends Activity {
             weather.refresh(false);
             WeatherClient.Reading current = weather.current();
             if (clockMinute != System.currentTimeMillis() / 60_000L || previousSpeed != trip.speed(now)
-                    || previousFix != trip.hasFix(now) || weatherStamp != (current == null ? -1 : current.at)
+                    || previousFix != trip.hasFix(now) || (previousMapFix && tracking.latestLocation() == null) || weatherStamp != (current == null ? -1 : current.at)
                     || weatherCached != (current != null && weather.cached(current))) render();
             main.postDelayed(this, 1_000L);
         }
@@ -131,8 +141,10 @@ public final class DashboardActivity extends Activity {
         homeSelected = apps.home();
         tracking = DriveTracking.get(this);
         trip = tracking.trip;
+        homeFiles = new LankaMapFiles(this);
         locations = getSystemService(LocationManager.class);
         dashboard = new DashboardView(this, this::dispatch, this::checkStartup);
+        widgetSelection = WidgetSelection.read(prefs.getInt(HOME_WIDGETS, DashboardWidget.DEFAULT), prefs.getString(HOME_APP_WIDGETS, ""));
         dashboard.data.dialGauge = prefs.getBoolean(DIAL_GAUGE, true);
         dashboard.data.registration = prefs.contains(REGISTRATION)
                 ? VehicleRegistration.normalize(prefs.getString(REGISTRATION, "")) : bundledRegistration();
@@ -173,6 +185,7 @@ public final class DashboardActivity extends Activity {
         clock24 = DateFormat.is24HourFormat(this);
         clockMinute = -1;
         homeSelected = apps.home();
+        refreshWidgetApps();
         if (working) {
             useLastWeatherLocation();
             updateTracking();
@@ -184,6 +197,7 @@ public final class DashboardActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        releaseHomeMap();
         cancelAutomaticResume();
         audio.stop();
         super.onPause();
@@ -201,6 +215,7 @@ public final class DashboardActivity extends Activity {
 
     @Override protected void onDestroy() {
         destroyed = true;
+        releaseHomeMap();
         tracking.unobserve(telemetryChanged);
         lights.unwatch(appearanceChanged);
         if (panels != null) panels.dismiss();
@@ -335,6 +350,7 @@ public final class DashboardActivity extends Activity {
             media.stopWatching();
             // Detach the UI, not the trip service. Another app may now be in front.
             tracking.unobserve(telemetryChanged);
+            releaseHomeMap();
             audio.stop();
         }
     }
@@ -456,6 +472,7 @@ public final class DashboardActivity extends Activity {
     private void appearance() {
         if (dashboard == null || destroyed) return;
         dashboard.data.night = lights.night();
+        dashboard.data.themeMode = lights.mode();
         dashboard.data.lamps = lights.lamps();
         if (panels != null) panels.refreshLightStatus();
         render();
@@ -466,6 +483,43 @@ public final class DashboardActivity extends Activity {
                 getAssets().open("vehicle/registration.txt"), StandardCharsets.US_ASCII))) {
             return VehicleRegistration.normalize(reader.readLine());
         } catch (IOException ignored) { return ""; }
+    }
+
+    String[] tripDetails() {
+        DashboardView.Data d = dashboard.data;
+        return new String[]{d.trip + " km", d.drive, "—".equals(d.average) ? d.average : d.average + " km/h"};
+    }
+
+    WidgetSelection widgetSelection() { return widgetSelection; }
+
+    AppShortcuts.Entry widgetEntry(String pkg) {
+        int slot = widgetSelection.apps.indexOf(pkg);
+        return slot < 0 ? null : widgetEntries[slot];
+    }
+
+    void setWidgets(WidgetSelection selection) {
+        if (widgetSelection == selection) return;
+        boolean appsChanged = !widgetSelection.apps.equals(selection.apps);
+        widgetSelection = selection;
+        prefs.edit().putInt(HOME_WIDGETS, selection.builtIns).putString(HOME_APP_WIDGETS, selection.savedApps()).apply();
+        if (appsChanged) refreshWidgetApps();
+        else dashboard.setWidgets(widgetSelection, widgetEntries);
+    }
+
+    private void refreshWidgetApps() {
+        for (int i = 0; i < widgetEntries.length; i++) {
+            widgetEntries[i] = i < widgetSelection.apps.size() ? apps.findLaunchable(widgetSelection.apps.get(i)) : null;
+        }
+        dashboard.setWidgets(widgetSelection, widgetEntries);
+    }
+
+    private void openWidgetApp(int slot) {
+        if (slot >= widgetSelection.apps.size()) return;
+        AppShortcuts.Entry app = apps.findLaunchable(widgetSelection.apps.get(slot));
+        if (app == null) {
+            refreshWidgetApps();
+            panels.widgets();
+        } else if (!apps.launch(app)) toast("This app could not be opened.");
     }
 
     boolean dialGauge() { return dashboard.data.dialGauge; }
@@ -607,9 +661,10 @@ public final class DashboardActivity extends Activity {
         d.setupNeeded = !homeSelected || !precise || !media.allowed();
         d.heading = trip.heading(now);
         d.trip = String.format(Locale.getDefault(), trip.meters() < 100_000 ? "%.1f" : "%.0f", trip.meters() / 1_000d);
-        long sec = trip.movingMs() / 1000L, minutes = sec / 60;
+        long movingMs = trip.movingMs(), sec = movingMs / 1000L, minutes = sec / 60;
         d.drive = minutes >= 60 ? String.format(Locale.getDefault(), "%dh %02dm", minutes / 60, minutes % 60)
                 : String.format(Locale.getDefault(), "%02d:%02d", minutes, sec % 60);
+        d.average = sec == 0 ? "—" : String.format(Locale.getDefault(), "%.0f", trip.meters() * 3600d / movingMs);
         d.limit = limit();
         d.speedAlert = alertEnabled();
         d.over = trip.limitReached(now);
@@ -625,7 +680,46 @@ public final class DashboardActivity extends Activity {
         d.place = current != null ? current.place + (weatherCached ? " · saved" : "") : !weather.enabled() ? "Weather off"
                 : weather.loading() ? "Updating…" : weather.failed() ? "Offline" : weather.usingPreset() ? "Colombo" : "Near you";
         d.weatherIcon = weatherIcon(current);
+        d.weatherCondition = current != null ? current.condition() : weather.loading() ? "Checking conditions…" : "No current reading";
+        positionHomeMap(d.heading);
         dashboard.refresh();
+    }
+
+    private void positionHomeMap(int heading) {
+        Location location = working && resumed && !shuttingDown ? tracking.latestLocation() : null;
+        Point point = location != null && location.hasAccuracy() && location.getAccuracy() <= 55
+                ? Point.of(location.getLatitude(), location.getLongitude()) : null;
+        if (point != null && !point.covered()) point = null;
+        previousMapFix = point != null;
+        if (point != null && !homeMapChecked) {
+            homeMapChecked = true;
+            if (homeFiles.installed()) openHomeMap();
+        }
+        dashboard.mapPosition(point, heading);
+    }
+
+    private void openHomeMap() {
+        int ticket = ++homeMapGeneration;
+        homeMapWork = LankaMapFiles.WORK.submit(() -> {
+            LankaMap opened;
+            try { opened = homeFiles.open(); }
+            catch (IOException | RuntimeException | OutOfMemoryError unavailable) { opened = null; }
+            if (Thread.currentThread().isInterrupted()) return;
+            LankaMap map = opened;
+            main.post(() -> {
+                if (ticket != homeMapGeneration || destroyed || !resumed || !working || shuttingDown) return;
+                homeMapWork = null;
+                dashboard.savedMap(map);
+                render();
+            });
+        });
+    }
+
+    private void releaseHomeMap() {
+        homeMapGeneration++;
+        if (homeMapWork != null) { homeMapWork.cancel(true); homeMapWork = null; }
+        homeMapChecked = previousMapFix = false;
+        if (dashboard != null && dashboard.hasSavedMap()) dashboard.savedMap(null);
     }
 
     private static int weatherIcon(WeatherClient.Reading value) {
@@ -662,17 +756,25 @@ public final class DashboardActivity extends Activity {
     }
 
     private void dispatch(int action) {
+        int appSlot = action - DashboardView.APP_CARD_FIRST;
+        if (appSlot >= 0 && appSlot < DashboardWidget.CAPACITY) {
+            openWidgetApp(appSlot);
+            return;
+        }
         switch (action) {
             case DashboardView.STARTUP: replayWelcome(); break;
             case DashboardView.SETUP: panels.setup(); break;
-            case DashboardView.WEATHER: panels.weather(); break;
-            case DashboardView.NIGHT:
-                if (lights.mode() == 0) toast("Dashboard colors are now manual. Restore Auto in Settings.");
-                lights.setMode(dashboard.data.night ? 2 : 1); break;
+            case DashboardView.HOME: panels.dismiss(); break;
+            case DashboardView.TRIPS:
+            case DashboardView.TRIP_CARD: panels.trips(); break;
+            case DashboardView.WEATHER:
+            case DashboardView.WEATHER_CARD: panels.weather(); break;
+            case DashboardView.NIGHT: lights.setMode((lights.mode() + 1) % 3); break;
             case DashboardView.LAMPS:
                 if (lights.lampMode() == 0) toast("Photo lights are now manual. Restore Auto in Settings.");
                 lights.setLampMode(dashboard.data.lamps ? 2 : 1); break;
-            case DashboardView.GPS: requestGps(); break;
+            case DashboardView.GPS:
+            case DashboardView.GPS_CARD: requestGps(); break;
             case DashboardView.LIMIT: panels.speed(); break;
             case DashboardView.BT_AUDIO: openBluetoothAudio(); break;
             case DashboardView.MEDIA: panels.media(); break;
@@ -682,10 +784,13 @@ public final class DashboardActivity extends Activity {
             case DashboardView.MUSIC: openMusic(); break;
             case DashboardView.PHONE: openPhone(); break;
             case DashboardView.RADIO: openRadio(); break;
+            case DashboardView.FIND:
             case DashboardView.MAPS:
-                try { startActivity(new Intent(this, LankaNavigationActivity.class)); }
+                try { startActivity(new Intent(this, LankaNavigationActivity.class)
+                        .putExtra(LankaNavigationActivity.FIND_DESTINATION, action == DashboardView.FIND)); }
                 catch (RuntimeException unavailable) { toast("Sri Lanka maps could not be opened."); }
                 break;
+            case DashboardView.TOP_SETTINGS:
             case DashboardView.SETTINGS: panels.settings(); break;
             case DashboardView.APPS:
                 try { startActivity(new Intent(this, AppsActivity.class)); }

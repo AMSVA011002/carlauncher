@@ -20,18 +20,21 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import lk.vezel.console.basemap.OpenFreeMapTile;
 import lk.vezel.console.nav.LankaMap;
 import lk.vezel.console.nav.LankaRegion;
 import lk.vezel.console.nav.LankaRegion.Point;
 import lk.vezel.console.nav.LankaRouter.Route;
 
-/** Vector rendering with no WebView, tile cache or remote tiles. North is always up. */
+/** Native Canvas map; the optional online display never supplies navigation data. */
 final class LankaMapView extends View {
-    interface Events { void pin(Point point); void moved(); }
+    interface Events { void pin(Point point); void moved(); void basemapChanged(); }
     private static final double LON_SCALE = LankaRegion.LONGITUDE_SCALE;
     private final Events events;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
-    private final Path path = new Path(), coast = new Path(), routePath = new Path();
+    private final Path path = new Path(), coast = new Path(), routePath = new Path(), region = new Path();
+    private final Point[] clipRing = LankaRegion.clipRing();
+    private final OpenFreeMapLayer online;
     private final Path[] roads = new Path[7];
     private final List<Point[]> outline = new ArrayList<>();
     private final RectF[] occupied = new RectF[52];
@@ -51,6 +54,7 @@ final class LankaMapView extends View {
         super(context);
         this.events = events;
         density = context.getResources().getDisplayMetrics().density;
+        online = new OpenFreeMapLayer(context, () -> { invalidate(); events.basemapChanged(); });
         for (int i = 0; i < roads.length; i++) roads[i] = new Path();
         for (int i = 0; i < occupied.length; i++) occupied[i] = new RectF();
         setContentDescription("Sri Lanka map, north up. Drag to pan. Use zoom controls or search for a destination.");
@@ -96,6 +100,8 @@ final class LankaMapView extends View {
 
     void map(LankaMap value) { map = value; towns = value == null ? new LankaMap.Place[0] : value.settlements(); changed(); }
     void night(boolean value) { night = value; invalidate(); }
+    void onlineDetail(boolean enabled) { if (online.active(enabled)) changed(); }
+    OpenFreeMapLayer.State basemapState() { return online.state(); }
     void pins(Point start, Point end) { origin = start; pin = end; invalidate(); }
     void route(Route value) { route = value; changed(); }
     void gps(Point value, float heading, boolean follow) {
@@ -134,11 +140,15 @@ final class LankaMapView extends View {
     void zoom(double factor) { changeZoom(factor, getWidth() / 2f, getHeight() / 2f); }
     private void changeZoom(double factor, float x, float y) {
         if (zoom <= 0) return;
+        double minimum = Math.min(getHeight() / 4_500_000d, getWidth() / 3_800_000d);
+        double next = LankaMapScale.clampZoom(zoom * factor, minimum, density);
+        if (next == zoom) return;
         events.moved(); overview = false;
-        Point at = pointAt(x, y);
-        zoom = Math.max(Math.min(getHeight() / 4_500_000d, getWidth() / 3_800_000d), Math.min(.027 * density, zoom * factor));
-        lon = at.lon - (x - getWidth() / 2d) / (zoom * LON_SCALE);
-        lat = at.lat + (y - getHeight() / 2d) / zoom;
+        // Keep the geographic point under a pinch or double tap in place without rounding to a pin.
+        double difference = 1 / zoom - 1 / next;
+        lon += (x - getWidth() / 2d) * difference / LON_SCALE;
+        lat -= (y - getHeight() / 2d) * difference;
+        zoom = next;
         changed();
     }
     private void changed() {
@@ -163,11 +173,11 @@ final class LankaMapView extends View {
         super.onDraw(canvas);
         if (zoom <= 0) return;
         if (dirty) rebuild();
-        canvas.drawColor(night ? 0xff182532 : 0xffd3e5eb);
-        fill(night ? 0xff242e2c : 0xffe5ecdf); canvas.drawPath(coast, p);
-        stroke(night ? 0xff3e5759 : 0xffa5c8c9, 1.3f); canvas.drawPath(coast, p);
-        labels = 0;
-        if (map != null) {
+        boolean detailed = online.state() == OpenFreeMapLayer.State.ONLINE;
+        canvas.drawColor(detailed ? online.water(night) : night ? 0xff182532 : 0xffd3e5eb);
+        fill(detailed ? online.ground(night) : night ? 0xff242e2c : 0xffe5ecdf); canvas.drawPath(coast, p);
+        if (!detailed) { stroke(night ? 0xff3e5759 : 0xffa5c8c9, 1.3f); canvas.drawPath(coast, p); }
+        if (map != null && (!detailed || !online.coversViewport())) {
             for (int i = roads.length - 1; i >= 0; i--) {
                 float width = roadWidth(i);
                 stroke(night ? 0xff20272a : 0xffb9c2b7, width + 1.25f); canvas.drawPath(roads[i], p);
@@ -175,6 +185,10 @@ final class LankaMapView extends View {
                         : night ? 0xff536263 : Color.WHITE;
                 stroke(color, width); canvas.drawPath(roads[i], p);
             }
+        }
+        if (detailed) online.draw(canvas, getWidth() / 2f, getHeight() / 2f, lat, lon, zoom, density, night, region);
+        labels = 0;
+        if (map != null) {
             for (int rank = 0; rank <= 3; rank++) {
                 if ((rank >= 1 && zoom < .00015 * density) || (rank >= 2 && zoom < .0007 * density)
                         || (rank == 3 && zoom < .002 * density)) continue;
@@ -215,7 +229,13 @@ final class LankaMapView extends View {
 
     private void rebuild() {
         dirty = false;
-        coast.rewind(); routePath.rewind();
+        coast.rewind(); routePath.rewind(); region.rewind();
+        if (online.active()) {
+            region.moveTo(x(clipRing[0].lon), y(clipRing[0].lat));
+            for (int i = 1; i < clipRing.length; i++) region.lineTo(x(clipRing[i].lon), y(clipRing[i].lat));
+            region.close();
+            online.viewport(OpenFreeMapTile.visible(pointAt(0, 0), pointAt(getWidth(), getHeight()), zoom / density));
+        }
         for (Path road : roads) road.rewind();
         for (Point[] ring : outline) {
             coast.moveTo(x(ring[0].lon), y(ring[0].lat));
@@ -273,11 +293,8 @@ final class LankaMapView extends View {
         stroke(Color.WHITE, 3); c.drawPath(path, p); fill(0xff277eaa); c.drawPath(path, p); c.restore();
     }
     private void scale(Canvas c) {
-        double mpx = .111195 / zoom;
-        double size = mpx * dp(74);
-        double power = Math.pow(10, Math.floor(Math.log10(size)));
-        double distance = size / power >= 5 ? 5 * power : size / power >= 2 ? 2 * power : power;
-        float l = dp(12), r = (float) (l + distance / mpx), bottom = getHeight() - dp(13);
+        double distance = LankaMapScale.barMeters(zoom, density);
+        float l = dp(12), r = (float) (l + LankaMapScale.barPixels(distance, zoom)), bottom = getHeight() - dp(13);
         int ink = night ? 0xffd4e3e9 : 0xff354d59;
         fill(night ? 0xe025303a : 0xe8f4f7f4);
         c.drawRoundRect(l - dp(5), bottom - dp(18), Math.max(l + dp(25), r) + dp(5), bottom + dp(4), dp(4), dp(4), p);

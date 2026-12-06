@@ -11,8 +11,8 @@ android {
         applicationId 'lk.vezel.console'
         minSdk 23
         targetSdk 34
-        versionCode 14
-        versionName '1.7.2'
+        versionCode 25
+        versionName '1.9.4'
     }
 
     sourceSets {
