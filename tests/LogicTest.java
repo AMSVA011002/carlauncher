@@ -9,8 +9,7 @@ public final class LogicTest {
         lights();
         registration();
         power();
-        startup();
-        System.out.println("Trip, background GPS, speed alert, gauge, BT Audio, illumination, power cues, startup timing and registration tests passed.");
+        System.out.println("Trip, background GPS, speed alert, gauge, BT Audio, illumination, power cues and registration tests passed.");
     }
 
     private static void tripAndAlert() {
@@ -118,33 +117,6 @@ public final class LogicTest {
         check(PowerCue.validAction("com.example.ACC_STATE") && !PowerCue.validAction("not an action"), "Validate the configured OEM action");
     }
 
-    private static void startup() {
-        StartupSequence startup = new StartupSequence();
-        check(!startup.dashboardReady(1_000) && !startup.take(50_000), "Ordinary Home does not set volume or greet");
-        check(startup.powerOn(2_000, 2_500) && !startup.powerOn(2_400, 2_500), "One sequence per verified startup");
-        check(!startup.take(25_000), "Wait for a fully ready dashboard before starting the delay");
-        check(startup.dashboardReady(3_000) && startup.remaining(3_000) == 25_000, "Set volume once and wait 25 seconds after dashboard readiness");
-        check(!startup.dashboardReady(4_000) && !startup.take(27_999), "Reloading Home does not reset or shorten the delay");
-        check(startup.take(28_000) && !startup.take(28_000) && !startup.dashboardReady(29_000), "Play at the deadline once; no replay on Home");
-        check(!startup.powerOn(29_000, 29_000), "A second boot/ACC signal cannot repeat the cue in the same cycle");
-
-        startup.powerOff();
-        check(startup.powerOn(40_000, 40_000) && startup.dashboardReady(42_000), "A new ACC cycle can start a new voice countdown");
-        startup.cancel();
-        check(!startup.take(67_000) && !startup.dashboardReady(67_000), "Screen off cancels the pending announcement");
-        startup.powerOff();
-        check(startup.powerOn(80_000, 80_000) && startup.dashboardReady(81_000) && !startup.take(150_000),
-                "Skip an expired deadline; never play after a long suspension");
-        startup.powerOff();
-        check(!startup.powerOn(1_000, 122_000), "No greeting after an old launch marker");
-        check(StartupSequence.bootMatches(3, 3, 30_000, 40_000, 10_000)
-                && !StartupSequence.bootMatches(3, 4, 30_000, 40_000, 10_000), "Boot notice must match the current Android boot count");
-        check(StartupSequence.bootMatches(-1, -1, 30_000, 40_000, 10_000)
-                && !StartupSequence.bootMatches(-1, -1, 30_000, 40_000, 40_000), "Older units use monotonic and wall clocks to discard stale notices");
-        check(StartupSequence.volumeIndex(0, 30) == 15 && StartupSequence.volumeIndex(0, 12) == 12,
-                "Set Android media stream to level 15, or the maximum on a smaller scale");
-    }
-
     private static TripMeter.Fix fix(long ms, double accuracy, double speed) {
         return new TripMeter.Fix(ms, 6.913, 79.851, accuracy, speed, 296);
     }
@@ -191,13 +163,13 @@ public final class LogicTest {
         boolean bright = LightSignal.automatic(LightSignal.factoryState(175, 50, 175), true, true);
         check(LightSignal.enabled(0, dimmed) && !LightSignal.enabled(0, bright), "Auto photo and palette follow the same reading");
         check(LightSignal.enabled(1, bright) && !LightSignal.enabled(2, dimmed), "Manual choices override automatic sync independently");
-        check(VehiclePhoto.asset(false, false).equals("vehicle/day-off.jpg"), "Daylight / lights off uses D L Off");
-        check(VehiclePhoto.asset(false, true).equals("vehicle/day-on.jpg"), "Daylight / lights on uses D L On");
-        check(VehiclePhoto.asset(true, false).equals("vehicle/night-off.jpg"), "Night / lights off uses N L Off");
-        check(VehiclePhoto.asset(true, true).equals("vehicle/night-on.jpg"), "Night / lights on uses N L On");
-        check(VehiclePhoto.asset(LightSignal.enabled(2, dimmed), LightSignal.enabled(0, dimmed)).equals("vehicle/day-on.jpg"),
+        check(VehiclePhoto.asset(false, false).equals("vehicle/day-off.png"), "Daylight / lights off uses D L Off");
+        check(VehiclePhoto.asset(false, true).equals("vehicle/day-on.png"), "Daylight / lights on uses D L On");
+        check(VehiclePhoto.asset(true, false).equals("vehicle/night-off.png"), "Night / lights off uses N L Off");
+        check(VehiclePhoto.asset(true, true).equals("vehicle/night-on.png"), "Night / lights on uses N L On");
+        check(VehiclePhoto.asset(LightSignal.enabled(2, dimmed), LightSignal.enabled(0, dimmed)).equals("vehicle/day-on.png"),
                 "A manual daylight theme does not hide an automatic lights-on photo");
-        check(VehiclePhoto.asset(LightSignal.enabled(0, dimmed), LightSignal.enabled(2, dimmed)).equals("vehicle/night-off.jpg"),
+        check(VehiclePhoto.asset(LightSignal.enabled(0, dimmed), LightSignal.enabled(2, dimmed)).equals("vehicle/night-off.png"),
                 "A lights-off photo override does not change the automatic night theme");
     }
 

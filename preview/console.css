@@ -7,7 +7,8 @@
   --chosen:#eddfd1;--chosen-edge:#c9ab97;--chosen-ink:#663624;--green:#285b48;--green-bg:#e3eee6;--green-edge:#a9c6b3;
   --warn:#893829;--warn-bg:#f7e3d8;--warn-edge:#ce9688;--glint:#fff8;--shade:#42231b13;
   --backdrop:radial-gradient(ellipse at 80% -30%,#fffbf4,transparent 68%),linear-gradient(136deg,#f5ede2,#e8ded5);
-  --map-field:#eee8dd;--map-casing:#c9bcae;--map-lane:#e3dacc;--map-local:#fffaf1;--map-regional:#edc891;--map-primary:#d99e5e;--map-label:#534f51;--map-gps:#176ec7;
+  --day-home-tint:#ceddf2;--day-home-map:#ceddf2b0;--day-home-tag:#ceddf2d9;--day-home-sheen:#ffffff70;--day-home-edge:#516e9578;--day-home-tag-ink:#3c4e66;
+  --map-field:var(--day-home-tint);--map-casing:#c9bcae;--map-lane:#e3dacc;--map-local:#fffaf1;--map-regional:#edc891;--map-primary:#d99e5e;--map-label:#534f51;--map-gps:#176ec7;
   --dial:url('/shared/dial-day.webp');--dial-ink:#183551;--dial-unit:#3b5a73;--dial-warn:#983d29;--blue-from:#2777aa;--blue-to:#0197ba;
   --arc-shadow:#028fc237;--needle:#c83e2c;--needle-glow:transparent;--hub-rim:#6c8396;--hub-face:#c8d5dd;--hub-pin:#4a647d;
   --blue-tile:#dcebef;--blue-edge:#b4cbd6;--blue-ink:#285974;--plum-tile:#ebe1ee;--plum-edge:#d2bbd6;--plum-ink:#65406e;
@@ -244,7 +245,26 @@ a{color:var(--accent)}
 .dock-button:active{background:var(--chosen);border-color:var(--chosen-edge);color:var(--chosen-ink)}
 .dock-button:active .icon{color:var(--accent)}
 
-/* The glass palettes are local to Home. The map, photo and other screens keep their colors. */
+/* Frosted Day backdrop, separate from the charcoal card glass and the other screens. */
+:root:not([data-palette=night]):not(:has(.showing-apps,.showing-maps)){--bg:var(--day-home-tint)}
+:root:not([data-palette=night]) .console:not(.showing-apps,.showing-maps){
+  background:linear-gradient(132deg,var(--day-home-sheen),#fff0 70%),var(--day-home-tint);
+}
+:root:not([data-palette=night]) .main-panels{
+  background:transparent;border-color:var(--day-home-edge);border-top-color:var(--day-home-sheen);
+  box-shadow:0 2px 9px #516e9516;
+}
+:root:not([data-palette=night]) .home-map{background-color:var(--day-home-map)}
+:root:not([data-palette=night]) :is(.map-location,.home-map-credit){
+  --panel:var(--day-home-tag);--inset:var(--day-home-map);--stroke:var(--day-home-edge);
+  --accent:var(--day-home-tag-ink);--muted:var(--day-home-tag-ink);
+}
+:root:not([data-palette=night]) .home-map-credit{color:var(--day-home-tag-ink)}
+:root:not([data-palette=night]) .map-status{
+  background-image:linear-gradient(var(--day-home-sheen),#fff0 32px);
+}
+
+/* The card glass is local to Home. Text, artwork and the road strokes keep their colors. */
 .topbar,.vehicle,.widget,.where-to,.map-north,.home-scale,.app-dock{
   --fg:var(--glass-ink);--muted:var(--glass-muted);--accent:var(--glass-accent);--stroke:#eef1ff3b;
   --panel:#13161c28;--inset:#11141a38;--chosen:#58312630;--chosen-edge:#ffc89f76;--chosen-ink:#ffe0c7;
@@ -358,7 +378,7 @@ a{color:var(--accent)}
   .main-panels{height:auto;margin-top:8px;padding:9px;grid-template-columns:minmax(0,1fr);gap:9px;background:var(--inset)}
   .home-map{height:269px}.map-glance{grid-row:1;min-height:251px}.home-scale{display:none}
   .vehicle{grid-template-rows:auto 128px 37px auto 42px 46px}.vehicle-title{margin-bottom:7px}
-  .vehicle-scene{aspect-ratio:1376 / 768}.headlight-button{min-height:38px}
+  .vehicle-scene{aspect-ratio:1600 / 894}.headlight-button{min-height:38px}
   .drive-widgets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
   .widget{height:auto}.player{grid-column:1 / -1;min-height:155px}.widget-wide{grid-column:1 / -1}
   .weather-widget,.heading,.quick-widget{min-height:105px;padding:8px}

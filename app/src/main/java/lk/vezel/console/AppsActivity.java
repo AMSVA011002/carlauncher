@@ -31,6 +31,7 @@ import android.widget.FrameLayout;
 import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -138,9 +139,17 @@ public final class AppsActivity extends Activity {
         grid.setAdapter(items);
         grid.setEmptyView(empty);
         applyTheme();
-        grid.setOnItemClickListener((parent, tile, index, id) -> {
-            if (apps.launch(items.getItem(index))) finish();
-            else Toast.makeText(this, "This app could not be opened.", Toast.LENGTH_SHORT).show();
+        grid.setOnItemClickListener((parent, tile, index, id) -> launched(apps.launch(items.getItem(index))));
+        grid.setOnItemLongClickListener((parent, tile, index, id) -> {
+            AppShortcuts.Entry entry = items.getItem(index);
+            PopupMenu menu = new PopupMenu(this, tile);
+            menu.getMenu().add("Open with Android");
+            menu.setOnMenuItemClickListener(item -> {
+                launched(apps.launchWithAndroid(entry));
+                return true;
+            });
+            menu.show();
+            return true;
         });
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int removed, int added) {}
@@ -167,6 +176,11 @@ public final class AppsActivity extends Activity {
                 filter(search.getText().toString());
             });
         }, "List installed apps").start();
+    }
+
+    private void launched(boolean opened) {
+        if (opened) finish();
+        else Toast.makeText(this, "This app could not be opened.", Toast.LENGTH_SHORT).show();
     }
 
     private void filter(String query) {

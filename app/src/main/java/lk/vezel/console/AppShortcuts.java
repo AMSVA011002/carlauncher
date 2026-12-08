@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.role.RoleManager;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -42,13 +43,40 @@ final class AppShortcuts {
 
     AppShortcuts(Activity activity) { this.activity = activity; manager = activity.getPackageManager(); }
 
-    boolean startExternal(Intent intent) {
+    // System settings and permission screens keep their own Android task behavior.
+    boolean startExternal(Intent intent) { return startSeparate(intent, Intent.FLAG_ACTIVITY_NEW_TASK); }
+
+    private boolean startSeparate(Intent intent, int flags) {
         if (intent == null) return false;
-        // Keep external screens out of the Home task. Bring existing tasks forward as-is;
-        // Resetting the task on launch can clear the other app's activity stack.
-        Intent external = new Intent(intent).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try { activity.startActivity(external); return true; }
+        // Never clear or reset another app's task on launch.
+        try { activity.startActivity(new Intent(intent).setFlags(flags)); return true; }
         catch (RuntimeException ignored) { return false; }
+    }
+
+    private int shortcutFlags() {
+        return Intent.FLAG_ACTIVITY_NEW_TASK | (home() ? Intent.FLAG_ACTIVITY_TASK_ON_HOME : 0);
+    }
+
+    boolean launchShortcut(Intent intent) {
+        if (intent == null) return false;
+        int flags = shortcutFlags();
+        ActivityInfo target = null;
+        try { target = intent.resolveActivityInfo(manager, 0); }
+        catch (RuntimeException ignored) { /* Try a normal Android launch if firmware limits component lookups. */ }
+        if (target != null && activity.getPackageName().equals(target.packageName)) return false;
+        if (supportsShortcutTask(target)) {
+            ComponentName component = new ComponentName(target.packageName, target.name);
+            if (ShortcutTaskActivity.open(activity, intent, component, flags)) return true;
+        }
+        return startSeparate(intent, flags);
+    }
+
+    private static boolean supportsShortcutTask(ActivityInfo target) {
+        // A resolver or an app that requires its own task must keep its normal Android launch.
+        return target != null && target.exported && !"android".equals(target.packageName)
+                && (target.launchMode == ActivityInfo.LAUNCH_MULTIPLE || target.launchMode == ActivityInfo.LAUNCH_SINGLE_TOP)
+                && (target.documentLaunchMode == ActivityInfo.DOCUMENT_LAUNCH_NONE
+                        || target.documentLaunchMode == ActivityInfo.DOCUMENT_LAUNCH_NEVER);
     }
 
     boolean launch(String pkg) {
@@ -56,17 +84,25 @@ final class AppShortcuts {
         try {
             Intent intent = manager.getLaunchIntentForPackage(pkg);
             if (intent == null) intent = manager.getLeanbackLaunchIntentForPackage(pkg);
-            return startExternal(intent);
+            return launchShortcut(intent);
         } catch (RuntimeException ignored) { return false; }
     }
 
     boolean launch(Entry entry) { return launchActivity(entry.component, entry.category) || launch(entry.pkg); }
 
+    boolean launchWithAndroid(Entry entry) {
+        return startSeparate(entryIntent(entry.component, entry.category), shortcutFlags());
+    }
+
     private boolean launchActivity(ComponentName component, String category) {
-        if (component == null || component.getPackageName().equals(activity.getPackageName())) return false;
+        return launchShortcut(entryIntent(component, category));
+    }
+
+    private Intent entryIntent(ComponentName component, String category) {
+        if (component == null || component.getPackageName().equals(activity.getPackageName())) return null;
         Intent intent = new Intent(Intent.ACTION_MAIN).setComponent(component);
         if (category != null) intent.addCategory(category);
-        return startExternal(intent);
+        return intent;
     }
 
     boolean launchBluetooth(String assigned) {

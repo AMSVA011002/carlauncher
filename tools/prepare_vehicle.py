@@ -1,37 +1,57 @@
 #!/usr/bin/env python3
-"""Install the four supplied dashboard JPEGs without resizing or re-encoding them."""
+"""Install the four dashboard PNGs, retaining their pixels and transparency."""
 import argparse
 from io import BytesIO
 from pathlib import Path
+from struct import unpack_from
 
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 FRAMES = {
-    'D L Off.jpg': 'day-off.jpg',
-    'D L On.jpg': 'day-on.jpg',
-    'N L Off.jpg': 'night-off.jpg',
-    'N L On.jpg': 'night-on.jpg',
+    'D L Off.png': 'day-off.png',
+    'D L On.png': 'day-on.png',
+    'N L Off.png': 'night-off.png',
+    'N L On.png': 'night-on.png',
 }
+PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
+PRIVATE_CHUNKS = {b'eXIf', b'iTXt', b'tEXt', b'zTXt'}
+
+
+def without_private_metadata(data):
+    """Drop EXIF and text (including XMP), without re-encoding image or color data."""
+    parts = [PNG_SIGNATURE]
+    offset = len(PNG_SIGNATURE)
+    while offset + 12 <= len(data):
+        length, tag = unpack_from('>I4s', data, offset)
+        end = offset + 12 + length
+        if end > len(data):
+            break
+        if tag not in PRIVATE_CHUNKS:
+            parts.append(data[offset:end])
+        if tag == b'IEND':
+            return b''.join(parts)
+        offset = end
+    raise ValueError('incomplete PNG')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('source', type=Path, help='Directory containing the four named JPEGs')
+    parser.add_argument('source', type=Path, help='Directory containing the four named PNGs')
     args = parser.parse_args()
     files = {}
-    # Check all inputs before replacing any asset. Android and the browser both use the normal orientation.
+    # Check all inputs before replacing any asset. Android and the browser use the normal orientation.
     for original, target in FRAMES.items():
         try:
             data = (args.source / original).read_bytes()
             with Image.open(BytesIO(data)) as frame:
-                if (frame.format != 'JPEG' or frame.mode != 'RGB' or frame.getexif().get(274, 1) != 1
-                        or 34853 in frame.getexif()):
-                    parser.error(f'{original}: expected an upright RGB JPEG without embedded GPS coordinates')
+                if (frame.format != 'PNG' or frame.mode not in ('RGB', 'RGBA')
+                        or frame.getexif().get(274, 1) != 1 or getattr(frame, 'is_animated', False)):
+                    parser.error(f'{original}: expected one upright RGB or RGBA PNG frame')
                 frame.load()
-        except OSError as error:
+            files[target] = without_private_metadata(data)
+        except (OSError, ValueError) as error:
             parser.error(f'{original}: {error}')
-        files[target] = data
     if len(set(files.values())) != len(FRAMES):
         parser.error('expected four distinct photos')
     destination = ROOT / 'shared' / 'vehicle'

@@ -4,10 +4,10 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-feature android:name="android.hardware.location" android:required="false"/>
     <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
@@ -63,19 +63,25 @@
             android:exported="false"
             android:screenOrientation="sensorLandscape"/>
         <activity
+            android:name=".ShortcutTaskActivity"
+            android:alwaysRetainTaskState="true"
+            android:autoRemoveFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="lk.vezel.console.shortcuts"
+            android:theme="@style/ShortcutTaskTheme"/>
+        <activity
             android:name=".LankaNavigationActivity"
             android:configChanges="keyboardHidden|orientation|screenSize|uiMode"
             android:exported="false"
             android:screenOrientation="sensorLandscape"/>
-        <receiver android:name=".StartupBootReceiver" android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED"/>
-            </intent-filter>
-        </receiver>
         <service
             android:name=".TripTrackingService"
             android:exported="false"
             android:foregroundServiceType="location"/>
+        <service
+            android:name=".StartupAnnouncementService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback"/>
         <service
             android:name=".DriveNotifications"
             android:exported="true"
