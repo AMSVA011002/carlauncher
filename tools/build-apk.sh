@@ -121,7 +121,7 @@ for entry in classes.dex assets/fonts/instrument.ttf assets/dial-day.webp assets
   assets/navigation/openfreemap-notices.txt assets/navigation/katubedda-demo.json; do
   grep -Fxq "$entry" <<< "$entries" || fail "missing $entry"
 done
-for photo in day-off.jpg day-on.jpg night-off.jpg night-on.jpg; do
+for photo in day-off.png day-on.png night-off.png night-on.png; do
   unzip -p "$apk" "assets/vehicle/$photo" | cmp -s - "shared/vehicle/$photo" \
     || fail "missing or altered vehicle photo: $photo"
 done

@@ -96,11 +96,13 @@ final class DashboardMap {
     static int gpsBlue(boolean night) { return night ? 0xff5aaaff : 0xff176ec7; }
 
     void draw(Canvas canvas, boolean night, RectF overlay) {
-        int ground = night ? 0xff151419 : 0xffeee8dd;
+        int ground = night ? 0xff151419 : ConsolePalette.HOME_DAY_TINT;
         int casing = night ? 0xff242129 : 0xffc9bcae;
-        int ink = night ? 0xffd5c9c7 : 0xff534f51;
+        int ink = night ? 0xffd5c9c7 : ConsolePalette.HOME_DAY_MAP_INK;
         int[] colors = night ? NIGHT : DAY;
-        fill(ground); canvas.drawRect(LEFT, TOP, RIGHT, BOTTOM, paint);
+        // The Day map is a translucent wash over the dash sheen; paths and their labels stay sharp.
+        fill(night ? ground : ConsolePalette.HOME_DAY_MAP);
+        canvas.drawRect(LEFT, TOP, RIGHT, BOTTOM, paint);
         if (savedRoads()) {
             if (camera.needsRoads(roadOrigin)) rebuild();
             roadFrame.setRotate(camera.rotation(), X, Y);

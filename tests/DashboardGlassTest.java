@@ -2,11 +2,29 @@ package lk.vezel.console;
 
 public final class DashboardGlassTest {
     public static void main(String[] args) {
+        checkDayBackdrop();
         // Day's light ink needs contrast on white; Night's dark ink needs it on the darkest backdrop.
-        checkSkin(false, ConsolePalette.GLASS_DAY_TOP, ConsolePalette.GLASS_DAY_BOTTOM, 0xffffffff);
+        checkSkin(false, ConsolePalette.GLASS_DAY_TOP, ConsolePalette.GLASS_DAY_BOTTOM,
+                ConsolePalette.HOME_DAY_TINT, 0xffffffff);
         checkSkin(true, ConsolePalette.GLASS_NIGHT_TOP, ConsolePalette.GLASS_NIGHT_BOTTOM,
                 ConsolePalette.NIGHT.base, 0xffd5c9c7, 0xffedb478);
-        System.out.println("Charcoal Day and #ceddf2 Night glass retain transparency and readable labels.");
+        System.out.println("Frosted #ceddf2 Day backdrop and all Home glass cards retain readable labels.");
+    }
+
+    private static void checkDayBackdrop() {
+        int blue = ConsolePalette.HOME_DAY_TINT;
+        check(blue == 0xffceddf2, "Day Home uses the exact blue base");
+        check(ConsolePalette.DAY.base != blue, "the shared Day palette is unchanged");
+        int sheen = composite(ConsolePalette.HOME_DAY_SHEEN, blue);
+        for (int wash : new int[]{ConsolePalette.HOME_DAY_MAP, ConsolePalette.HOME_DAY_TAG}) {
+            check(composite(wash, blue) == blue, "the glass keeps the exact base hue away from the highlight");
+            check((wash >>> 24) > 0 && luminance(composite(wash, sheen)) > luminance(blue),
+                    "the map and location tag transmit the backdrop sheen");
+        }
+        check(contrast(ConsolePalette.HOME_DAY_MAP_INK, blue) >= 4.5, "road label contrast on the base and halo");
+        int tagOverRoad = composite(ConsolePalette.HOME_DAY_TAG, 0xffd99e5e);
+        check(contrast(ConsolePalette.HOME_DAY_TAG_INK, tagOverRoad) >= 4.5, "small location text over a main road");
+        check(contrast(ConsolePalette.DAY.ink, tagOverRoad) >= 4.5, "location and coordinate contrast");
     }
 
     private static void checkSkin(boolean night, int top, int bottom, int... backings) {

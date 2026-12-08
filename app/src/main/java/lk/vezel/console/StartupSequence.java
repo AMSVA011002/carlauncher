@@ -1,51 +1,85 @@
 package lk.vezel.console;
 
-/** A verified power event permits one startup sequence, never an ordinary Home/resume event. */
+/** One 30-second countdown per measured restart or deep-sleep wake. No power broadcasts. */
 final class StartupSequence {
-    static final long ANNOUNCE_DELAY_MS = 25_000L;
-    private static final long RECENT_POWER_MS = 120_000L, MAX_LATE_MS = 4_000L;
-    static final int VOLUME = 15;
+    enum Start { NONE, REBOOT, SLEEP_WAKE }
 
-    private boolean startedThisCycle;
-    private long poweredAt = -1, announceAt = -1;
+    static final long ANNOUNCE_DELAY_MS = 30_000L;
+    static final long NONE = -1L;
+    private static final long MIN_SLEEP_MS = 8_000L, MAX_AWAKE_GAP_MS = 90_000L;
+    private static final long EARLY_BOOT_MS = 120_000L, MAX_LATE_MS = 15_000L;
+    private static final int VOLUME = 15;
 
-    boolean powerOn(long at, long now) {
-        if (startedThisCycle || !recent(at, now)) return false;
-        startedThisCycle = true;
-        poweredAt = at;
-        return true;
+    static final class Clock {
+        final long elapsed, uptime;
+
+        Clock(long elapsed, long uptime) { this.elapsed = elapsed; this.uptime = uptime; }
+
+        boolean resetSince(Clock previous) {
+            return elapsed < previous.elapsed || uptime < previous.uptime;
+        }
+
+        boolean resumedSince(Clock previous) {
+            if (previous == null || previous.uptime < 0 || resetSince(previous)) return false;
+            long awakeGap = uptime - previous.uptime;
+            // elapsedRealtime includes suspend. uptimeMillis only advances while the CPU is awake.
+            // Ignore old checkpoints so that reopening Home long after a wake can't replay a stale cue.
+            return awakeGap <= MAX_AWAKE_GAP_MS && elapsed - previous.elapsed - awakeGap >= MIN_SLEEP_MS;
+        }
     }
 
-    boolean pending() { return poweredAt >= 0; }
+    private boolean ready, newBoot;
+    private Clock lastInteractive;
+    private long deadline;
 
-    /** True once when the dashboard is ready: set the initial volume and arm the delay. */
-    boolean dashboardReady(long now) {
-        if (!pending() || announceAt >= 0) return false;
-        if (!recent(poweredAt, now)) { cancel(); return false; }
-        announceAt = now + ANNOUNCE_DELAY_MS;
-        return true;
+    StartupSequence(boolean newBoot) { this(newBoot, false, null, NONE); }
+
+    StartupSequence(boolean newBoot, boolean ready, Clock lastInteractive, long deadline) {
+        this.newBoot = newBoot;
+        this.ready = ready;
+        this.lastInteractive = lastInteractive;
+        this.deadline = deadline;
     }
 
-    long remaining(long now) { return announceAt < 0 ? 0 : Math.max(0, announceAt - now); }
+    /** An interactive layout supplies readiness, not evidence of a new start. */
+    Start sample(Clock now, boolean interactive, boolean dashboardReady) {
+        if (!interactive || (!ready && !dashboardReady)) return Start.NONE;
+        Start start = newBoot ? Start.REBOOT
+                : ready && now.resumedSince(lastInteractive) ? Start.SLEEP_WAKE : Start.NONE;
+        newBoot = false;
+        ready = true;
+        lastInteractive = now;
+        if (start != Start.NONE) deadline = now.elapsed + ANNOUNCE_DELAY_MS;
+        return start;
+    }
 
-    /** Consume the cue even when the caller must skip playback. No late replay on Home. */
-    boolean take(long now) {
-        if (announceAt < 0 || now < announceAt) return false;
-        boolean timely = now - announceAt <= MAX_LATE_MS;
-        cancel();
+    boolean ready() { return ready; }
+    Clock lastInteractive() { return lastInteractive; }
+    long deadline() { return deadline; }
+
+    boolean take(long now, boolean interactive) {
+        if (!interactive || deadline < 0 || now < deadline) return false;
+        boolean timely = now - deadline <= MAX_LATE_MS;
+        discardVoice();
         return timely;
     }
 
-    void cancel() { poweredAt = announceAt = -1; }
-    void powerOff() { cancel(); startedThisCycle = false; }
+    boolean discardVoice() {
+        if (deadline < 0) return false;
+        deadline = NONE;
+        return true;
+    }
 
-    static boolean recent(long at, long now) { return at >= 0 && at <= now && now - at <= RECENT_POWER_MS; }
+    static boolean newBoot(int previousCount, int currentCount, Clock previous, Clock now) {
+        if (previous.elapsed < 0) return now.elapsed <= EARLY_BOOT_MS;
+        return now.resetSince(previous) || (previousCount >= 0 && currentCount >= 0 && previousCount != currentCount);
+    }
 
-    static boolean bootMatches(int recordedCount, int currentCount, long at, long now, long wallElapsed) {
-        if (!recent(at, now)) return false;
-        if (recordedCount >= 0 && currentCount >= 0) return recordedCount == currentCount;
-        // Older firmware may not report a boot count. Require agreement on the two clocks.
-        return wallElapsed >= 0 && Math.abs(wallElapsed - (now - at)) <= 10_000L;
+    static boolean sameBoot(int previousCount, int currentCount, Clock previous, Clock now, long wallElapsed) {
+        if (previous.elapsed < 0 || now.resetSince(previous)) return false;
+        if (previousCount >= 0 && currentCount >= 0) return previousCount == currentCount;
+        // Wall time is only a sanity check for restoring state on older units. Changing the clock isn't a reboot.
+        return wallElapsed >= 0 && Math.abs(wallElapsed - (now.elapsed - previous.elapsed)) <= 10_000L;
     }
 
     static int volumeIndex(int min, int max) { return Math.min(max, Math.max(min, VOLUME)); }

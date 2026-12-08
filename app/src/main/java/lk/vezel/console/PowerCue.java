@@ -5,6 +5,8 @@ final class PowerCue {
     enum Event { NONE, WELCOME, GOODBYE }
     private boolean ignitionOn = true;
 
+    boolean off() { return !ignitionOn; }
+
     Event update(Boolean on) {
         if (on == null || on == ignitionOn) return Event.NONE;
         ignitionOn = on;

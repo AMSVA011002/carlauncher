@@ -101,8 +101,9 @@ final class ConsolePanels {
         assignment(s.body, "Music", "shortcut_music");
         assignment(s.body, "Phone", "shortcut_phone");
         assignment(s.body, "Radio", "shortcut_radio");
-        section(s.body, "Welcome & Good Bye");
-        button(s.body, "Start and key-off cues", false, this::powerCues);
+        section(s.body, "Announcements");
+        button(s.body, "Startup voice", true, this::startupVoice);
+        button(s.body, "Welcome & Good Bye", false, this::powerCues);
         section(s.body, "Weather");
         toggle(s.body, "Weather from Open-Meteo", activity.weather.enabled(), activity::toggleWeather);
         note(s.body, "Weather uses rounded coordinates. Without location, the default is Colombo.");
@@ -445,19 +446,24 @@ final class ConsolePanels {
         show(s);
     }
 
-    private void powerCues() {
-        Shell s = shell("IGNITION & POWER", "Welcome & Good Bye", true);
-        section(s.body, "Startup announcement");
-        note(s.body, "After Android boots or the configured ACC switches on, the ready dashboard sets media volume to 15 (or the highest supported level if lower). The bilingual welcome plays 25 seconds later if the dashboard is still in front and media is idle.");
+    private void startupVoice() {
+        Shell s = shell("TIME-BASED AUDIO", "Startup voice", true);
+        note(s.body, "The English and Sinhala recording plays once, 30 seconds after the launcher opens on a reboot or detects a deep-sleep wake. Music and Radio can stay open.");
         toggle(s.body, "Play English and Sinhala startup announcement", activity.startupVoiceEnabled(), activity::setStartupVoiceEnabled);
         button(s.body, "Preview startup announcement", true, () -> { dismiss(); activity.previewStartupVoice(); });
-        toggle(s.body, "Treat a screen wake as startup", activity.wakeAsStartup(), activity::setWakeAsStartup);
-        note(s.body, "Enable for head units that sleep instead of rebooting, when no ACC state source is configured. Pressing Home and previewing the audio never reset volume.");
+        note(s.body, "Uses Android's elapsed and awake clocks. At least 8 seconds of actual sleep counts; just turning off the display or pressing Home does not. No ACC setup is needed.");
+        note(s.body, "A detected start uses media volume level 15, or the maximum if lower. Preview plays immediately at the current volume.");
+        show(s);
+    }
+
+    private void powerCues() {
+        Shell s = shell("OPTIONAL TONES", "Welcome & Good Bye", true);
+        note(s.body, "These tones and animations are separate from the automatic Startup voice timer.");
         section(s.body, "Welcome and Good Bye tones");
         toggle(s.body, "Play Welcome and Good Bye tones", activity.powerTones(), activity::setPowerTones);
         button(s.body, "Preview Welcome", false, () -> { dismiss(); activity.replayWelcome(); });
         button(s.body, "Preview Good Bye (screen only)", false, () -> { dismiss(); activity.replayGoodbye(); });
-        section(s.body, "Optional ACC start and key-off signal");
+        section(s.body, "Optional ACC signal for these animations");
         note(s.body, activity.ignitionStatus());
         note(s.body, "Full shutdown instead of sleep must be set in your head unit's own power settings, if available. The launcher does not power it off.");
         note(s.body, "Use only the documented ACC broadcast and state extra (1/on or 0/off). A vendor app sender also needs its documented signature-level sender permission. Leave all empty if unknown.");
@@ -470,8 +476,9 @@ final class ConsolePanels {
         button(s.body, "Save ACC source", true, () -> {
             String a = action.getText().toString().trim(), e = extra.getText().toString().trim(), p = permission.getText().toString().trim();
             if (a.isEmpty() && e.isEmpty() && p.isEmpty()) { activity.setIgnition("", "", ""); powerCues(); return; }
-            if (!PowerCue.validAction(a) || a.equals(Intent.ACTION_SHUTDOWN) || a.equals(Intent.ACTION_SCREEN_ON) || a.equals(Intent.ACTION_SCREEN_OFF)) {
-                action.setError("Enter the OEM ACC broadcast action, not an Android screen or shutdown event"); return;
+            if (!PowerCue.validAction(a) || a.equals(Intent.ACTION_SHUTDOWN) || a.equals(Intent.ACTION_SCREEN_ON)
+                    || a.equals(Intent.ACTION_SCREEN_OFF) || a.equals(Intent.ACTION_BOOT_COMPLETED)) {
+                action.setError("Enter the documented OEM ACC broadcast action"); return;
             }
             if (!PowerCue.validExtra(e)) { extra.setError("Enter the OEM state extra"); return; }
             if (!p.isEmpty() && !PowerCue.validAction(p)) { permission.setError("Enter the documented permission name"); return; }

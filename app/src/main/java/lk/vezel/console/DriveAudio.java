@@ -35,6 +35,7 @@ final class DriveAudio {
     private AudioFocusRequest request;
     private boolean legacyFocus;
     private Cue playing;
+    private Runnable ended;
     private final AudioManager.OnAudioFocusChangeListener focus = change -> {
         if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
                 || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) stop();
@@ -59,9 +60,11 @@ final class DriveAudio {
 
     void play(Cue cue) { play(cue, null); }
 
-    void play(Cue cue, Runnable afterPlayback) {
+    /** onEnded also runs on focus denial, playback failure or an explicit stop. */
+    void play(Cue cue, Runnable onEnded) {
         stop();
-        if (audio == null) return;
+        ended = onEnded;
+        if (audio == null) { stop(); return; }
         try (AssetFileDescriptor cueFile = context.getAssets().openFd(cue.asset)) {
             MediaPlayer next = new MediaPlayer();
             player = next;
@@ -69,20 +72,33 @@ final class DriveAudio {
             next.setAudioAttributes(cue.attributes);
             next.setDataSource(cueFile.getFileDescriptor(), cueFile.getStartOffset(), cueFile.getLength());
             next.setVolume(cue.gain, cue.gain);
-            next.setOnCompletionListener(p -> {
-                if (p != player) return;
-                stop();
-                if (afterPlayback != null) afterPlayback.run();
+            next.setOnCompletionListener(p -> { if (p == player) stop(); });
+            next.setOnErrorListener((p, what, extra) -> {
+                if (p == player) {
+                    if (cue == Cue.STARTUP) Log.w("VezelAudio", "Startup announcement playback error " + what + ":" + extra);
+                    stop();
+                }
+                return true;
             });
-            next.setOnErrorListener((p, what, extra) -> { if (p == player) stop(); return true; });
             next.setOnPreparedListener(p -> {
                 if (p != player) return;
                 try {
-                    if (takeFocus(cue)) p.start(); else stop();
-                } catch (RuntimeException unavailable) { stop(); }
+                    if (takeFocus(cue)) {
+                        p.start();
+                        if (cue == Cue.STARTUP) Log.i("VezelAudio", "Playing startup announcement");
+                    } else {
+                        if (cue == Cue.STARTUP) Log.w("VezelAudio", "Android audio focus denied for startup announcement");
+                        stop();
+                    }
+                } catch (RuntimeException unavailable) { playbackFailed(cue, unavailable); }
             });
             next.prepareAsync();
-        } catch (IOException | RuntimeException unavailable) { stop(); }
+        } catch (IOException | RuntimeException unavailable) { playbackFailed(cue, unavailable); }
+    }
+
+    private void playbackFailed(Cue cue, Exception failure) {
+        if (cue == Cue.STARTUP) Log.w("VezelAudio", "Could not play the startup announcement", failure);
+        stop();
     }
 
     void stopStartup() { if (playing == Cue.STARTUP) stop(); }
@@ -113,7 +129,7 @@ final class DriveAudio {
         if (player != null) {
             MediaPlayer last = player;
             player = null;
-            last.release();
+            try { last.release(); } catch (RuntimeException ignored) { /* The audio backend may have shut down. */ }
         }
         playing = null;
         try {
@@ -122,5 +138,8 @@ final class DriveAudio {
         } catch (RuntimeException ignored) { /* Some head units do not implement Android audio focus. */ }
         request = null;
         legacyFocus = false;
+        Runnable after = ended;
+        ended = null;
+        if (after != null) after.run();
     }
 }

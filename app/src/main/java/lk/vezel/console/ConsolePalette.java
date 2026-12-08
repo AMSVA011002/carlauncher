@@ -13,7 +13,12 @@ final class ConsolePalette {
             0xffabd6be, 0xff1c2c26, 0xff456256,
             0xffffc08b, 0xff452623, 0xff9b5d47);
 
-    // Home only: let at least a third of the Day backdrop and 42% of Night through.
+    // Day's Home backdrop is blue frosted glass. Other screens still use DAY above.
+    static final int HOME_DAY_TINT = 0xffceddf2, HOME_DAY_MAP = 0xb0ceddf2, HOME_DAY_TAG = 0xd9ceddf2;
+    static final int HOME_DAY_SHEEN = 0x70ffffff, HOME_DAY_EDGE = 0x78516e95;
+    static final int HOME_DAY_MAP_INK = 0xff534f51, HOME_DAY_TAG_INK = 0xff3c4e66;
+
+    // Home cards: let at least a third of the Day backdrop and 42% of Night through.
     static final int GLASS_DAY_TOP = 0xa0080a10, GLASS_DAY_BOTTOM = 0xaa12141b, GLASS_DAY_RIM = 0x66f0f2f9;
     static final int GLASS_NIGHT_TOP = 0x8fceddf2, GLASS_NIGHT_BOTTOM = 0x93ceddf2, GLASS_NIGHT_RIM = 0x66ceddf2;
     private static final ConsolePalette GLASS_DAY = new ConsolePalette(

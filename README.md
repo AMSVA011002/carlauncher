@@ -4,7 +4,7 @@ A native, landscape Android **Home launcher** for a **2014 Honda Vezel Hybrid RU
 
 ## Install on the head unit
 
-This source builds **Vezel Drive Console 1.9.6 — tap to locate on Home**. In the Live Preview, open **Settings → Android APK** to download it.
+This source builds **Vezel Drive Console 1.9.11 — frosted blue Day backdrop**. In the Live Preview, open **Settings → Android APK** to download it.
 
 1. **While parked**, copy `Vezel-Drive-Console.apk` to the head unit or use `adb install Vezel-Drive-Console.apk`. Open it from the apps list before making it the default. This is a development-signed build for sideloading, not a Play Store release.
 2. Tap **Setup** at the top of the dashboard and choose **Vezel Drive Console** as the **Home app**. The same checklist is under **Settings → Home app, GPS and notification access**. You can switch back in Android’s **Default apps → Home app**. If your firmware locks this selection, you can still open the launcher manually.
@@ -15,7 +15,7 @@ This source builds **Vezel Drive Console 1.9.6 — tap to locate on Home**. In t
 
 ## Map dashboard
 
-Home’s header, instrument panel, navigation controls, widget cards, and shortcut dock use transparent charcoal glass in Day and a pale blue (`#ceddf2`) tint in Night. The map shows through while text, icons, and photos remain fully opaque. Day and Night still change the map and instrument appearance independently of the photo-light switch.
+The Day dashboard uses a frosted `#ceddf2` blue backdrop across Home and its map, with a translucent sheen behind the roads and a matching location badge. Day’s existing charcoal glass cards and Night’s pale blue glass cards stay distinct. The map shows through while text and icons stay opaque and the vehicle images keep their original transparency. The separate Maps and Apps screens keep their palettes. Both themes remain independent of the photo-light switch.
 
 - **On the left:** the original 2014 Vezel photos, GPS speed/alert, distance, drive time and moving average. **Settings → Dashboard appearance** still switches speed styles and edits the registration. **Photo lights** changes only the displayed photo lamps.
 - **In the center:** a GPS-follow map. With a fresh precise GPS fix, Android automatically centers the blue position marker, shows its coordinates, and switches to the **50 m** scale over the saved Sri Lanka roads. The map turns with the same GPS course as the compass widget; without a course it holds the last orientation, or starts north-up. Without saved coverage the position still appears, but no unrelated roads are drawn. When a fix goes stale, the blue marker and coordinates disappear; before the first fix, Home shows a labeled **Katubedda, Moratuwa** sample. **Where to?** opens destination search (or map setup if no pack is installed). Home makes no OpenFreeMap requests; the optional layer stays inside **Maps**.
@@ -28,8 +28,8 @@ Home’s header, instrument panel, navigation controls, widget cards, and shortc
 
 | Feature | Behavior and dependencies |
 | --- | --- |
-| **Gold Honda Welcome and Good Bye** | The gold Honda Welcome screen is followed by a bilingual cabin-style announcement on recognized starts. Ordinary Home returns don’t replay it or change volume. **GOOD BYE** with its own tone is a best-effort key-off cue, not a shutdown command. Preview or mute the cues under **Settings → Start and key-off cues**. The same badge is used on the dashboard, Apps page, launcher icon, and Android splash. |
-| **Photo dashboard** | Uses one of four supplied Wine Red JPEGs, selected by theme and displayed light state. The original photos are shown in full, without a filter or simulated light effects. **Settings → Dashboard appearance** switches between the default metallic speedometer and an optional large number with speed bar, and lets you show, edit, or hide a registration label beside the car. This edition does not rotate. |
+| **Startup voice and Honda animations** | **Settings → Startup voice** controls the separate English/Sinhala 30-second timer. Ordinary Home returns don’t replay it or change volume. The gold Honda animations and their short tones are under **Settings → Welcome & Good Bye**. Good Bye is a best-effort key-off animation, not a shutdown command. The same badge is used on the dashboard, Apps page, launcher icon, and Android splash. |
+| **Photo dashboard** | Uses one of four supplied Wine Red PNGs, selected by theme and displayed light state. The transparent photos are shown in full, without a filter or simulated light effects. **Settings → Dashboard appearance** switches between the default metallic speedometer and an optional large number with speed bar, and lets you show, edit, or hide a registration label beside the car. This edition does not rotate. |
 | **Headlight Sync and day/night display** | Leave actual brightness under the head unit’s control. **Settings → Headlight sync** can learn the head unit's two brightness readings when the car lights turn off/on. In Auto, lights off selects Daylight with the lights-off photo; lights on selects Night Mode with the lights-on photo. The gauge and Apps page also follow the palette. Manual color and photo controls are still available and never change the car’s lights. |
 | **Speed, heading and trip** | Uses fresh GPS fixes, not the vehicle bus or canned values. The red needle and blue scale show 0–180 km/h; the numeric readout shows the measured speed, or a dash if no fresh reading is available. The warning triangle appears when the displayed GPS speed reaches the selected threshold. The offline female warning plays after two valid readings at or above it, then re-arms once the speed drops at least 4 km/h below it. Trip distance and moving time persist locally until reset. The tracking service continues to count while another app is open; the audible warning still plays only from the visible dashboard. GPS pauses when the screen turns off or location is unavailable. Missing GPS segments are not estimated. The alert threshold is not a posted road limit. |
 | **Sri Lanka offline navigation** | The **Maps** dock button opens a native, in-app map for Sri Lanka only. After a one-time download or USB import, place search, GPS position, route calculation, on-screen guidance and off-route recalculation use the saved map. **Layer → OpenFreeMap** optionally adds online map detail; routing, search, and GPS never depend on it. No external navigation app, account, or API key is needed. |
@@ -61,22 +61,31 @@ The palette pins its upstream revision in `shared/navigation/openfreemap-style.p
 
 **Map data:** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The installed road pack is derived from the user-selected Sri Lanka extract; the raw extract above and the compiler in `app/src/main/java/lk/vezel/console/nav` let you reproduce it. No OSM tile server is scraped or used. The orientation coastline in `shared/navigation/sri-lanka-outline.txt` is Sri Lanka only, sourced from [Natural Earth 1:10m Admin 0](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_10m_admin_0_countries.geojson) (public domain). The Home glance map sample and browser navigation demo share `shared/navigation/katubedda-demo.json`, an ODbL subset derived from the [Katubedda OSM PBF](https://github.com/supunj/sl-to-garmin/blob/HEAD/test/katubedda.osm.pbf), Git blob `ddcdcc8d308fdc575859f8c0a9f0e9ee7c290c8b`, using the same road compiler and router (`tools/NavigationDemo.java`). The Android Home display uses just the sample roads; the demo does not act as an installed Sri Lanka pack.
 
-### Trip tracking and playback in other apps
+### Home and Back with installed apps
+
+Set Vezel Drive Console as Android’s default **Home app** first. The head unit must send standard Android Home and Back events.
+
+- **Home** returns to the dashboard without closing the foreground app or sending any media commands. Music, BT Audio and Radio can continue if the app and firmware support background playback. Tap the same shortcut to bring its existing screens back while Android still has the task.
+- **Back** navigates within the foreground app first. When Back closes its last screen, the launcher’s shortcut task exits and returns to the dashboard. Compatible shortcuts open in separate tasks from Home and from one another, so exiting one does not close the others. This also avoids Android 12+ treating the last screen in a compatible shortcut as a launcher task root that minimizes instead of closing.
+- Back is **not Force stop**. Apps can override Back, run independent audio services, or require their own Android task. For those apps the last screen or audio may behave differently. Use the player’s own **Stop** or **Exit** if it keeps playing. If an app will not open from its shortcut, go to **Apps**, press and hold it, and choose **Open with Android**. System settings screens keep their existing Android behavior.
+
+**Head-unit check while parked:** Start playback in Music, BT Audio, and Radio one at a time. Press physical **Home**, check the dashboard and whether sound continues, then reopen the same shortcut and check that it restores the screen. From the app’s main screen, press **Back** and check that it exits to the dashboard. Repeat from the Apps drawer and an app widget. Confirm closing one app does not change another app’s playback. If the OEM radio stops on Home, compare with the factory launcher and check the unit’s background playback settings. The browser preview cannot validate hardware keys, Android tasks, or OEM playback.
+
+### Trip tracking in other apps
 
 - Grant **precise location while using the app** and keep Android GPS on. The console starts its location foreground service from the visible dashboard; it does not request **Allow all the time** or start tracking at boot before the dashboard opens. Only totals are saved, not a GPS route.
 - **Settings → Driving → Track trips in other apps** controls background tracking. The silent **GPS trip tracking** notification's **Dashboard only** action also switches it off. GPS still works on the visible dashboard if background tracking is off, blocked by firmware, or the service can't start. While the display sleeps or GPS is off, the service pauses sampling and saves the trip. Android can stop the service; reopen the dashboard to start it again.
-- Radio, BT Audio, Music and Apps shortcuts open external activities outside the Home task, without resetting the other app's task. Pressing **Home** leaves those apps' playback and tasks alone. An OEM radio can still stop itself when it loses the foreground, or the head unit can reclaim it; the launcher cannot keep other apps running against their own behavior or the firmware. If only the factory radio still stops, compare pressing Home with the factory launcher and check the unit's radio/background playback settings.
 
-**Head-unit check:** Start from a valid GPS fix and note **Trip distance** and **Drive time**. Start Radio or Music, then compare those totals after a known drive and returning Home when parked (e.g. 96 km + 5 km should be about 101 km). Check that speed is current, the sound continues on Home, and reopening the player brings back its existing screen. Repeat with **Track trips in other apps** off to check the dashboard-only mode, and test sleep/wake while parked. The browser preview cannot validate GPS, Android tasks, or OEM radio playback.
+**Head-unit check:** Start from a valid GPS fix and note **Trip distance** and **Drive time**. Start Radio or Music, then compare those totals after a known drive and returning Home when parked (e.g. 96 km + 5 km should be about 101 km). Check that speed is current. Repeat with **Track trips in other apps** off to check the dashboard-only mode, and test sleep/wake while parked.
 
 ### Dashboard photo states
 
 | Dashboard theme | Car lights shown | Original photo |
 | --- | --- | --- |
-| Daylight | On | `D L On.jpg` |
-| Night Mode | Off | `N L Off.jpg` |
-| Daylight | Off | `D L Off.jpg` |
-| Night Mode | On | `N L On.jpg` |
+| Daylight | On | `D L On.png` |
+| Night Mode | Off | `N L Off.png` |
+| Daylight | Off | `D L Off.png` |
+| Night Mode | On | `N L On.png` |
 
 The theme button cycles Auto, Night and Day; **Photo lights** changes the photo's lights state without changing the theme or the vehicle's real lights. To try all four combinations, toggle both controls independently. Restore Auto in **Settings → Headlight sync** when you want the existing automatic behavior back.
 
@@ -90,18 +99,20 @@ This works if the firmware reports two repeatable values in Android's brightness
 
 If the brightness reading is missing or does not change, the factory backlight can still dim independently. This launcher cannot see dimming done only by the unit's hardware or stock launcher. With no learned levels, Auto follows the Android day/night theme unless a documented OEM signal is available. If the vendor supplies a signal for your firmware, enter its action and extra under **Headlight sync → Advanced: documented OEM signal**. Otherwise use the **Car Lights** switch or the manual color options. Automatic sync on the K2001N still needs this parked test; no unverified firmware signal is assumed.
 
-### Bilingual startup announcement
+### Time-based startup voice
 
-- A recent Android boot or a documented ACC off → on transition enables one announcement. When the dashboard is ready, the console sets the Android **media volume to level 15** (or the maximum if lower). Then it waits **25 seconds**. A late Android boot notification can delay the countdown. Fixed-volume routes or factory amplifiers may not follow Android’s volume control.
-- The recording is offline: a soft two-note chime, English, Sinhala, then the closing chime. The English recording says **“two thousand fourteen”**, and the Sinhala uses **“දෙදහස් දාහතර.”** The automatic voice is skipped if another app is in front or media playback is detected at the deadline. It isn’t deferred to the next Home press. Turning off the display or switching off ACC cancels the countdown.
-- **Settings → Start and key-off cues → Preview startup announcement** plays it immediately at the current volume while parked. **Play English and Sinhala startup announcement** controls the automatic voice; the startup volume policy is independent. For a unit that sleeps instead of rebooting and has no documented ACC signal configured, enable **Treat a screen wake as startup**. This can also treat a normal screen wake after at least eight seconds off as a start; Android cannot tell whether it was the ignition.
-- **Head-unit check:** While parked, lower the media volume, then reboot or do a supported ACC cycle and let the dashboard load. Verify level 15 and the delayed chime. Press Home from Radio afterward and confirm it neither sets volume again nor plays the announcement. Previewing the audio does not change the volume, reboot the unit, or use the real startup timer.
+- **Settings → Startup voice** controls the unchanged English/Sinhala recording. It starts once **30 seconds after the first interactive launcher layout on reboot**, or **30 seconds after the launcher detects a deep-sleep wake**. **Preview startup announcement** plays the recording immediately at the current volume. You do not need to configure **Welcome & Good Bye**, ACC, or any start/key-off cues.
+- The timer checks Android's elapsed time and CPU awake time. Their difference measures actual system sleep; at least eight seconds of measured sleep qualifies. It checks about once a second while the launcher process can run, without a wake lock or any boot, ACC or screen-on/off broadcast. A reboot is identified by the clock reset or Android's boot count. Pressing Home, leaving another app open with the unit awake, or blanking the screen without suspending Android does not start another timer.
+- A detected start sets Android **media volume to level 15** (or the maximum if lower), independently of the voice toggle. The countdown and recording can continue with Music, BT Audio, Radio or Apps in front, using a temporary foreground notification. The announcement requests transient audio focus; it does not play, pause or stop those apps. It can be blocked by a call, firmware or audio routing. Fixed-volume routes and factory amplifiers may not follow Android's volume setting.
+- **Parked check:** Set Vezel as the default Home and confirm the recording with the manual preview. Fully reboot Android and time 30 seconds from the launcher's first appearance. Open Radio or Music before the announcement and confirm it still plays once. Then let the unit genuinely suspend for at least eight seconds and wake it without rebooting. Check for one announcement about 30 seconds after wake. Press Home repeatedly while the unit stays awake; it should not play again.
+
+If the firmware leaves Android fully awake when the ignition is off, the two clocks won't show a sleep gap and the timer cannot tell that the car restarted. Android or the firmware can also stop or freeze the launcher so it cannot observe a wake at the time it happens. Use a real Android shutdown/restart if the unit supports that setting. With ADB, `adb logcat -s VezelStartup VezelAudio` shows detected starts and audio focus failures.
 
 ### Engine off and Android power
 
 Use the head unit’s **own power/ACC settings** to select full shutdown rather than sleep, if the firmware offers it. A standard launcher can’t switch off Android, intercept hard power loss, or replace the bootloader graphic. Good Bye can start on the system shutdown notice or on a documented OEM ACC off signal **while the dashboard is visible and the screen still has power**. Allow about three seconds before the screen switches off if the unit supports a delay. A late broadcast or immediate loss of power can cut off the animation or sound.
 
-In **Settings → Start and key-off cues**, only configure an ACC action and ignition-state extra if the vendor documents them (`0`/`off` or `1`/`on`). Dispatch from a separate OEM app additionally requires a configured signature-level sender permission. Leave the fields empty if the signal is unknown. The K2001N-specific ACC signal and full-shutdown setting have not been verified on hardware. The key-off preview only plays the screen and tone.
+In **Settings → Welcome & Good Bye**, only configure an ACC action and ignition-state extra if the vendor documents them (`0`/`off` or `1`/`on`). Dispatch from a separate OEM app additionally requires a configured signature-level sender permission. Leave the fields empty if the signal is unknown. The K2001N-specific ACC signal and full-shutdown setting have not been verified on hardware. The key-off preview only plays the screen and tone.
 
 ## Build and preview
 
@@ -137,7 +148,7 @@ This creates a Git-ignored label under `private-assets/photo/` and a Git-ignored
 
 ## Artwork and type
 
-- `shared/vehicle/{day,night}-{on,off}.jpg` contain the four original user-supplied JPEGs byte for byte. Android and the browser use the same files. With Pillow installed, `python3 tools/prepare_vehicle.py /path/to/source-folder` copies the four named inputs into their matching slots without painting, cropping, or re-encoding them.
+- `shared/vehicle/{day,night}-{on,off}.png` contain the four supplied 1600 × 894 PNGs. Android and the browser use the same files. With Pillow installed, `python3 tools/prepare_vehicle.py /path/to/source-folder` installs the four named inputs. It removes embedded EXIF and text metadata without changing the original image data, colors, framing, or transparency.
 - The selected warning voice is bundled as a short offline MP3. The original ascending and descending power tones can be regenerated with `python3 tools/make_cues.py`. Reassemble the bilingual recording and its matching chimes with `python3 tools/make_announcement.py english.wav sinhala.wav` using 24 kHz mono, 16-bit voice recordings.
 - `app/src/main/res/drawable-nodpi/honda_badge.webp` is the supplied beveled gold emblem with its white background removed. Honda marks belong to Honda; this is an independent launcher.
 - `python3 tools/prepare_instruments.py` (requires Pillow) regenerates the two metallic dial faces. Optionally pass `--badge /path/to/reference.png` to extract the badge from the supplied reference. Only the needle, progress arc, and live reading are drawn at runtime.

@@ -5,7 +5,7 @@ final class VehiclePhoto {
     private VehiclePhoto() {}
 
     static String asset(boolean night, boolean lightsOn) {
-        if (night) return lightsOn ? "vehicle/night-on.jpg" : "vehicle/night-off.jpg";
-        return lightsOn ? "vehicle/day-on.jpg" : "vehicle/day-off.jpg";
+        if (night) return lightsOn ? "vehicle/night-on.png" : "vehicle/night-off.png";
+        return lightsOn ? "vehicle/day-on.png" : "vehicle/day-off.png";
     }
 }

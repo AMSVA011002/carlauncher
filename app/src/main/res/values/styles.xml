@@ -4,6 +4,7 @@
     <string name="trip_tracking_title">GPS trip tracking</string>
     <string name="trip_tracking_text">Counts your trip while the screen is on.</string>
     <string name="trip_tracking_dashboard_only">Dashboard only</string>
+    <string name="startup_announcement_title">Startup announcement</string>
     <style name="ConsoleBase" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowBackground">#0D0E12</item>
@@ -15,4 +16,7 @@
         <item name="android:windowNoTitle">true</item>
     </style>
     <style name="ConsoleTheme" parent="ConsoleBase"/>
+    <style name="ShortcutTaskTheme" parent="ConsoleBase">
+        <item name="android:windowDisablePreview">true</item>
+    </style>
 </resources>

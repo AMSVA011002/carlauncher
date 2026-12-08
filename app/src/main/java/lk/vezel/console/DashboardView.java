@@ -87,7 +87,8 @@ final class DashboardView extends ViewGroup {
     private final DashboardLocation homeLocation;
     private final RectF locationBox = new RectF(LOC_LEFT, LOC_TOP, LOC_RIGHT, LOC_BOTTOM);
     private String locationStatus = "", locationTitle = "", locationHint = "", locationNumbers = "";
-    private final Shader dayBackdrop = gradient(20, 0, W, H, 0xfff5ede2, 0xffe8ded5),
+    private final Shader dayBackdrop = gradient(20, 0, W * .72f, H * .70f, ConsolePalette.HOME_DAY_SHEEN, 0x00ffffff),
+            dayLocateSheen = gradient(0, 0, 0, 32, ConsolePalette.HOME_DAY_SHEEN, 0x00ffffff),
             nightBackdrop = gradient(20, 0, W, H, 0xff19151f, 0xff101118),
             buttonFill = gradient(864, 100, 908, 144, 0xffffcfaa, 0xffe29863),
             markFill = gradient(20, 12, 63, 55, 0xff412c27, 0xff22191e),
@@ -97,16 +98,14 @@ final class DashboardView extends ViewGroup {
             nightNeedle = gradient(0, -3.5f, 0, 3.5f, 0xffffa15a, 0xffee3628);
     private final Drawable badge;
     private final PowerScreen powerScreen;
-    private final Runnable onPowerScreenHidden;
     private boolean starting, gaugeNight;
     private String photoAsset;
     private int photoSample;
     private Bitmap photo, gauge;
     private float scale = 1, offsetX, offsetY;
 
-    DashboardView(Context context, Actions actions, Runnable onPowerScreenHidden, DashboardLocation homeLocation) {
+    DashboardView(Context context, Actions actions, DashboardLocation homeLocation) {
         super(context);
-        this.onPowerScreenHidden = onPowerScreenHidden;
         this.homeLocation = homeLocation;
         setWillNotDraw(false);
         setClipChildren(false);
@@ -328,7 +327,6 @@ final class DashboardView extends ViewGroup {
                 .setDuration(380L).withEndAction(this::hidePowerScreen).start();
     }
 
-    boolean showingPowerScreen() { return starting; }
     boolean showingGoodbye() { return starting && powerScreen.leaving; }
 
     boolean hidePowerScreen() {
@@ -338,7 +336,6 @@ final class DashboardView extends ViewGroup {
         powerScreen.setVisibility(GONE);
         updateTargets();
         refresh();
-        onPowerScreenHidden.run();
         return true;
     }
 
@@ -372,15 +369,18 @@ final class DashboardView extends ViewGroup {
 
     @Override protected void onDraw(Canvas canvas) {
         ConsolePalette base = ConsolePalette.forNight(data.night), glass = glassPalette();
-        canvas.drawColor(base.base);
+        int backdrop = data.night ? base.base : ConsolePalette.HOME_DAY_TINT;
+        canvas.drawColor(backdrop);
         canvas.save();
         canvas.translate(offsetX, offsetY);
         canvas.scale(scale, scale);
         canvas.clipRect(0, 0, W, H);
-        round(canvas, 0, 0, W, H, 0, base.base, data.night ? nightBackdrop : dayBackdrop);
+        round(canvas, 0, 0, W, H, 0, backdrop, data.night ? nightBackdrop : dayBackdrop);
         canvas.save(); canvas.clipPath(stage); homeMap.draw(canvas, data.night, locationBox); canvas.restore();
         stroke(canvas, DashboardCamera.LEFT + .5f, DashboardCamera.TOP + .5f, DashboardCamera.RIGHT - .5f,
-                DashboardCamera.BOTTOM - .5f, 18, base.edge, 1);
+                DashboardCamera.BOTTOM - .5f, 18, data.night ? base.edge : ConsolePalette.HOME_DAY_EDGE, 1);
+        if (!data.night) line(canvas, DashboardCamera.LEFT + 18, DashboardCamera.TOP + 1.25f,
+                DashboardCamera.RIGHT - 18, DashboardCamera.TOP + 1.25f, 1, ConsolePalette.HOME_DAY_SHEEN);
         header(canvas, glass);
         vehicle(canvas, glass);
         mapControls(canvas, glass, base);
@@ -551,26 +551,35 @@ final class DashboardView extends ViewGroup {
             center(c, meters + " m", (x + end) / 2, 478, 8, mono, p.muted);
             line(c, x, 485, end, 485, 1, p.ink); line(c, x, 482, x, 485, 1, p.ink); line(c, end, 482, end, 485, 1, p.ink);
         }
-        round(c, 275, 494, 457, 507, 4, mapSkin.panel, null);
-        text(c, "© OpenStreetMap contributors · ODbL", 279, 504, 8, mono, mapSkin.muted);
+        round(c, 275, 494, 457, 507, 4, data.night ? mapSkin.panel : ConsolePalette.HOME_DAY_TAG, null);
+        text(c, "© OpenStreetMap contributors · ODbL", 279, 504, 8, mono,
+                data.night ? mapSkin.muted : ConsolePalette.HOME_DAY_TAG_INK);
     }
 
     private void locationControl(Canvas c, ConsolePalette p) {
         boolean expanded = homeLocation.expanded();
         float top = locationBox.top, right = locationBox.right, x = LOC_LEFT + 10;
         float controlRight = expanded ? right - LOC_CLOSE_SIZE : right;
-        panel(c, LOC_LEFT, top, right, LOC_BOTTOM, 9, p.panel, p.edge);
-        circle(c, x + 2, top + 14, 2.3f, homeMap.hasFix() ? DashboardMap.gpsBlue(data.night) : p.accent);
-        letter(c, locationStatus, x + 11, top + 17, 8, mono, p.accent, .5f);
-        icon(c, R.drawable.ic_locate, controlRight - 27, top + (expanded ? 9 : 14), 17, p.accent);
+        panel(c, LOC_LEFT, top, right, LOC_BOTTOM, 9, data.night ? p.panel : ConsolePalette.HOME_DAY_TAG,
+                data.night ? p.edge : ConsolePalette.HOME_DAY_EDGE);
+        if (!data.night) {
+            c.save(); c.translate(LOC_LEFT, top);
+            round(c, 1, 1, right - LOC_LEFT - 1, LOC_BOTTOM - top - 1, 8, Color.WHITE, dayLocateSheen);
+            c.restore();
+        }
+        int accent = data.night ? p.accent : ConsolePalette.HOME_DAY_TAG_INK;
+        int muted = data.night ? p.muted : ConsolePalette.HOME_DAY_TAG_INK;
+        circle(c, x + 2, top + 14, 2.3f, homeMap.hasFix() ? DashboardMap.gpsBlue(data.night) : accent);
+        letter(c, locationStatus, x + 11, top + 17, 8, mono, accent, .5f);
+        icon(c, R.drawable.ic_locate, controlRight - 27, top + (expanded ? 9 : 14), 17, accent);
         float usable = controlRight - x - (expanded ? 8 : 32);
         float titleSize = expanded ? 15 : homeMap.hasFix() ? 12 : 13;
         text(c, trim(locationTitle, usable, titleSize, instrument), x, top + (expanded ? 37 : 34), titleSize, instrument, p.ink);
         if (!expanded) return;
         float closeX = right - LOC_CLOSE_SIZE / 2f, closeY = top + LOC_CLOSE_SIZE / 2f;
-        line(c, closeX - 4, closeY - 4, closeX + 4, closeY + 4, 1.5f, p.muted);
-        line(c, closeX - 4, closeY + 4, closeX + 4, closeY - 4, 1.5f, p.muted);
-        text(c, trim(locationHint, usable, 11, basic), x, top + 54, 11, basic, p.muted);
+        line(c, closeX - 4, closeY - 4, closeX + 4, closeY + 4, 1.5f, muted);
+        line(c, closeX - 4, closeY + 4, closeX + 4, closeY - 4, 1.5f, muted);
+        text(c, trim(locationHint, usable, 11, basic), x, top + 54, 11, basic, muted);
         text(c, locationNumbers, x, top + 73, 11, mono, p.ink);
     }
 

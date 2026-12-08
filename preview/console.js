@@ -221,11 +221,15 @@ function addWidgetApp(id, replaced) {
   } else setWidgets([...shown, id]);
   show('widgets');
 }
+function syncThemeColor() {
+  const background = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  document.querySelector('meta[name=theme-color]').content = background;
+}
 function renderAppearance() {
   const isNight = config.theme === 'night' || (config.theme === 'auto' && demoHeadlights);
   const lamps = config.lampMode === 'on' || (config.lampMode === 'auto' && demoHeadlights);
   document.documentElement.dataset.palette = isNight ? 'night' : 'day';
-  document.querySelector('meta[name=theme-color]').content = isNight ? '#101017' : '#eee5da';
+  syncThemeColor();
   $('vehicle-mode').textContent = isNight ? 'NIGHT MODE' : 'DAYLIGHT';
   consoleView.classList.toggle('lights-on', lamps);
   consoleView.classList.toggle('dial-gauge', config.gaugeStyle === 'dial');
@@ -438,9 +442,12 @@ function show(name, widgetApp) {
         <section class="panel-section"><label for="demo-speed">Simulated GPS speed <output id="speed-value">${demoSpeed} km/h</output></label><input type="range" id="demo-speed" min="0" max="${gaugeMax}" value="${demoSpeed}"></section>
         <div class="actions"><button type="button" class="action" data-action="warning">Preview warning voice</button><button type="button" class="action" data-action="reset">Reset trip</button><a id="apk" class="action primary" href="${apkUrl}" data-apk download hidden>${icon('download')} Android APK</a></div>
         <section class="panel-section">
-          <div class="setting-caption">Power cues</div>
-          <p class="panel-note">Listen to the startup announcement in English and Sinhala. On Android it plays 25 seconds after the dashboard is ready at startup. This preview does not change device volume.</p>
+          <div class="setting-caption">Startup voice</div>
+          <p class="panel-note">On Android, the English and Sinhala recording plays once, 30 seconds after the launcher opens on reboot or detects deep sleep using Android's clocks. No ignition setup is needed. This browser preview plays the recording immediately; it does not simulate a reboot or change device volume.</p>
           <div class="actions"><button type="button" class="action" data-action="startup-voice">Preview startup announcement</button></div>
+        </section>
+        <section class="panel-section">
+          <div class="setting-caption">Welcome &amp; Good Bye</div>
           <label class="check-row" for="power-tones">Welcome and Good Bye tones<input id="power-tones" type="checkbox" ${config.powerTones ? 'checked' : ''}></label>
           <div class="actions"><button type="button" class="action" data-action="startup">Preview Welcome</button><button type="button" class="action" data-action="goodbye">Preview Good Bye</button></div>
         </section><p id="apk-missing" class="panel-note" hidden>The APK is not available yet. Build it from the Android project to enable the download.</p>`;
@@ -598,6 +605,7 @@ function syncPages(focus = false) {
   $('maps-page').hidden = !maps;
   consoleView.classList.toggle('showing-apps', apps);
   consoleView.classList.toggle('showing-maps', maps);
+  syncThemeColor();
   syncDashboardInput();
   if (apps) {
     $('apps-search').value = '';
